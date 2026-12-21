@@ -13,6 +13,7 @@ import {
   EyeOff,
   Fan,
   Flame,
+  Gamepad2,
   Home,
   Lightbulb,
   Lock,
@@ -24,6 +25,7 @@ import {
   Plug,
   Plus,
   Power,
+  Router,
   Shapes,
   Shield,
   ShieldAlert,
@@ -164,6 +166,10 @@ export function EntityControlCard({
           return <Fan className="h-4 w-4" />;
         case 'media':
           return <Tv className="h-4 w-4" />;
+        case 'console':
+          return <Gamepad2 className="h-4 w-4" />;
+        case 'router':
+          return <Router className="h-4 w-4" />;
         case 'coffee':
           return <Coffee className="h-4 w-4" />;
         case 'charger':
@@ -302,6 +308,7 @@ export function EntityControlCard({
       case 'light':
       case 'switch':
       case 'input_boolean':
+      case 'remote':
       case 'fan':
         void onCallService(entity.domain, 'toggle', entity.entity_id);
         break;

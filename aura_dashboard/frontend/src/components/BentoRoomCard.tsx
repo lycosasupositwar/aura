@@ -11,6 +11,7 @@ import {
   Droplets,
   Fan,
   Flame,
+  Gamepad2,
   Laptop,
   Lightbulb,
   Lock,
@@ -20,6 +21,7 @@ import {
   Plug,
   Plus,
   Power,
+  Router,
   Sofa,
   Thermometer,
   Trees,
@@ -296,6 +298,10 @@ export function BentoRoomCard({
                   return <Fan className="h-3.5 w-3.5" />;
                 case 'media':
                   return <Tv className="h-3.5 w-3.5" />;
+                case 'console':
+                  return <Gamepad2 className="h-3.5 w-3.5" />;
+                case 'router':
+                  return <Router className="h-3.5 w-3.5" />;
                 case 'coffee':
                   return <Coffee className="h-3.5 w-3.5" />;
                 case 'charger':

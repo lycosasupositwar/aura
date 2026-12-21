@@ -468,6 +468,10 @@ func sanitizeAttributes(in map[string]any) map[string]any {
 		"next_alarm":            {},
 		"start_time":            {},
 		"message":               {},
+		"app_name":              {},
+		"game":                  {},
+		"source":                {},
+		"title":                 {},
 	}
 	out := make(map[string]any)
 	for k, v := range in {
@@ -964,7 +968,7 @@ func (c *Client) applyDemoService(domain, service, entityID string, payload map[
 		case "alarm_disarm":
 			ent.State = "disarmed"
 		}
-	case "input_boolean":
+	case "input_boolean", "remote":
 		switch service {
 		case "turn_on":
 			ent.State = "on"

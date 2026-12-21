@@ -257,7 +257,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
             else if (service === 'alarm_arm_vacation') nextState = 'armed_vacation';
             else if (service === 'alarm_arm_custom_bypass') nextState = 'armed_custom_bypass';
             else if (service === 'alarm_disarm') nextState = 'disarmed';
-          } else if (domain === 'input_boolean') {
+          } else if (domain === 'input_boolean' || domain === 'remote') {
             if (service === 'turn_on') nextState = 'on';
             else if (service === 'turn_off') nextState = 'off';
             else if (service === 'toggle') nextState = ent.state === 'on' ? 'off' : 'on';

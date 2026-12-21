@@ -119,6 +119,11 @@ var AllowedServices = map[string]map[string]struct{}{
 		"turn_on":  {},
 		"turn_off": {},
 	},
+	"remote": {
+		"turn_on":  {},
+		"turn_off": {},
+		"toggle":   {},
+	},
 	"scene": {
 		"turn_on": {},
 	},
@@ -180,6 +185,7 @@ var SupportedDiscoveryDomains = map[string]struct{}{
 	"lawn_mower":          {},
 	"valve":               {},
 	"siren":               {},
+	"remote":              {},
 }
 
 // ValidateEntityID checks format and length constraints.
@@ -349,7 +355,7 @@ func IsValidTheme(theme string) bool {
 // IsValidCustomType validates user-assigned card natures (custom_type).
 func IsValidCustomType(t string) bool {
 	switch t {
-	case "", "light", "appliance", "garage", "climate", "fan", "media", "coffee", "charger", "outlet":
+	case "", "light", "appliance", "garage", "climate", "fan", "media", "coffee", "charger", "outlet", "console", "router":
 		return true
 	default:
 		return false

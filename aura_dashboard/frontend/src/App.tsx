@@ -16,7 +16,7 @@ import { AlarmControlModal } from './components/AlarmControlModal';
 import { EntityTypeModal } from './components/EntityTypeModal';
 import { InboxDrawer } from './components/InboxDrawer';
 import type { HAArea, HAEntity } from './schemas/ha';
-import { isNoiseEntity } from './utils/security';
+import { isNoiseEntity, detectConsolePlatform } from './utils/security';
 import { buildEntitySensorLinks } from './utils/entityLinks';
 
 const CONTROLLABLE_DOMAINS = new Set([
@@ -33,6 +33,7 @@ const CONTROLLABLE_DOMAINS = new Set([
   'scene',
   'script',
   'button',
+  'remote',
   'alarm_control_panel',
 ]);
 
@@ -156,9 +157,11 @@ export default function App() {
       visibleEntities.filter((e) => {
         const ct = ha.preferences[e.entity_id]?.custom_type ?? '';
         return (
-          ['media_player', 'vacuum', 'lawn_mower', 'fan', 'lock'].includes(e.domain) ||
+          ['media_player', 'vacuum', 'lawn_mower', 'fan', 'lock', 'remote'].includes(e.domain) ||
           ct === 'media' ||
-          ct === 'fan'
+          ct === 'fan' ||
+          ct === 'console' ||
+          detectConsolePlatform(e) !== null
         );
       }),
     [visibleEntities, ha.preferences],
@@ -226,7 +229,7 @@ export default function App() {
       tabs.push({ id: 'actions', label: 'Boutons & Scènes' });
     }
     if (mediaAndHome.length > 0) {
-      tabs.push({ id: 'media', label: 'Média & Robots' });
+      tabs.push({ id: 'media', label: 'Média & Gaming' });
     }
     if (controllableEntities.length > 0) {
       tabs.push({ id: 'all', label: 'Tout' });
@@ -458,6 +461,8 @@ export default function App() {
             <EcosystemHub
               ecosystem={ha.ecosystem}
               entities={visibleEntities}
+              preferences={ha.preferences}
+              linkedMap={linkedMap}
               demoMode={ha.demoMode}
               onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
               onCallService={ha.callService}
@@ -564,11 +569,11 @@ export default function App() {
             {renderControlGrid(actionEntities, 'Aucun bouton, scène ou interrupteur détecté.')}
           </section>
         ) : activeTab === 'media' ? (
-          <section className="space-y-4" aria-label="Média, robots et accès">
+          <section className="space-y-4" aria-label="Média, gaming et robots">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Média, robots, ventilateurs & serrures
+              Média, gaming, robots, ventilateurs & serrures
             </h2>
-            {renderControlGrid(mediaAndHome, 'Aucun équipement média ou robot détecté.')}
+            {renderControlGrid(mediaAndHome, 'Aucun équipement média ou gaming détecté.')}
           </section>
         ) : (
           <section className="space-y-4" aria-label="Tous les appareils">

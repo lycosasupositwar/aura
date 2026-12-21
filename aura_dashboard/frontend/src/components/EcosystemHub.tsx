@@ -7,16 +7,24 @@ import {
   Shield,
   ShieldAlert,
   ShieldCheck,
-  Sun,
-  Zap,
 } from 'lucide-react';
-import { Area, AreaChart, ResponsiveContainer } from 'recharts';
-import type { EcosystemProfile, HAEntity } from '../schemas/ha';
-import { sanitizeSafeUrl } from '../utils/security';
+import type { EcosystemProfile, EntityPreference, HAEntity } from '../schemas/ha';
+import {
+  detectConsolePlatform,
+  extractInternetBoxes,
+  sanitizeSafeUrl,
+} from '../utils/security';
+import { extractEnergySummary } from '../utils/energy';
+import type { LinkedSensorInfo } from '../utils/entityLinks';
+import { ConsoleCard } from './ConsoleCard';
+import { InternetBoxCard } from './InternetBoxCard';
+import { EnergyHubCard } from './EnergyHubCard';
 
 interface EcosystemHubProps {
   ecosystem: EcosystemProfile;
   entities: HAEntity[];
+  preferences: Record<string, EntityPreference>;
+  linkedMap: Map<string, LinkedSensorInfo>;
   demoMode: boolean;
   onOpenAlarm: (entity: HAEntity) => void;
   onCallService: (
@@ -40,6 +48,8 @@ const ALARM_SHORT_LABEL: Record<string, string> = {
 export function EcosystemHub({
   ecosystem,
   entities,
+  preferences,
+  linkedMap,
   demoMode,
   onOpenAlarm,
   onCallService,
@@ -47,18 +57,7 @@ export function EcosystemHub({
   const { capabilities, detected_modules } = ecosystem;
 
   const alarmEntity = entities.find((e) => e.domain === 'alarm_control_panel');
-  const powerSensor = entities.find(
-    (e) =>
-      e.domain === 'sensor' &&
-      e.device_class === 'power' &&
-      !/solaire|solar|pv_/i.test(e.entity_id),
-  );
-  const solarSensor = entities.find(
-    (e) =>
-      e.domain === 'sensor' &&
-      (e.device_class === 'power' || e.device_class === 'energy') &&
-      /solaire|solar|pv_|photovolt/i.test(e.entity_id),
-  );
+  const energySummary = extractEnergySummary(entities);
   const netSwitch = entities.find(
     (e) =>
       e.domain === 'switch' &&
@@ -71,21 +70,24 @@ export function EcosystemHub({
       (e.unit === '%' || /blocage|blocked|percent/i.test(e.entity_id)),
   );
   const cameras = entities.filter((e) => e.domain === 'camera').slice(0, 2);
+  const consoles = entities.filter(
+    (e) =>
+      preferences[e.entity_id]?.custom_type === 'console' ||
+      detectConsolePlatform(e) !== null,
+  );
+  const internetBoxes = extractInternetBoxes(entities);
 
   const hasCards =
     (capabilities.has_alarm && Boolean(alarmEntity)) ||
-    (capabilities.has_energy && (Boolean(powerSensor) || Boolean(solarSensor))) ||
+    Boolean(energySummary) ||
     (capabilities.has_network_protection && Boolean(netSwitch)) ||
-    (capabilities.has_cameras && cameras.length > 0);
+    (capabilities.has_cameras && cameras.length > 0) ||
+    consoles.length > 0 ||
+    internetBoxes.length > 0;
 
   if (!hasCards && detected_modules.length === 0) {
     return null;
   }
-
-  const powerSpark =
-    powerSensor?.sparkline?.map((v, i) => ({ i, v })) ??
-    solarSensor?.sparkline?.map((v, i) => ({ i, v })) ??
-    [];
 
   const netActive = netSwitch?.state === 'on';
   const alarmTriggered = alarmEntity?.state === 'triggered';
@@ -170,63 +172,8 @@ export function EcosystemHub({
             </motion.button>
           )}
 
-          {/* Energy & Solar */}
-          {capabilities.has_energy && (powerSensor || solarSensor) && (
-            <motion.article
-              layout
-              whileHover={{ y: -2 }}
-              className="glass-card flex min-h-[126px] flex-col justify-between p-4"
-            >
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-amber-400 opacity-20 blur-3xl"
-              />
-              <div className="relative flex items-center justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-300">
-                  <Zap className="h-5 w-5" />
-                </span>
-                {solarSensor && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                    <Sun className="h-3 w-3" />
-                    {solarSensor.state} {solarSensor.unit ?? 'W'}
-                  </span>
-                )}
-              </div>
-
-              <div className="relative mt-4 flex items-end justify-between gap-2">
-                <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {powerSensor ? 'Consommation' : 'Production solaire'}
-                  </p>
-                  <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
-                    {powerSensor?.state ?? solarSensor?.state}
-                    <span className="ml-1 text-xs font-normal text-slate-500">
-                      {powerSensor?.unit ?? solarSensor?.unit ?? 'W'}
-                    </span>
-                  </p>
-                </div>
-
-                {powerSpark.length > 1 && (
-                  <div className="h-11 w-24 shrink-0" aria-hidden="true">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={powerSpark} margin={{ top: 2, right: 2, bottom: 0, left: 2 }}>
-                        <Area
-                          type="monotone"
-                          dataKey="v"
-                          stroke="#f59e0b"
-                          strokeWidth={2}
-                          fill="#f59e0b"
-                          fillOpacity={0.2}
-                          dot={false}
-                          isAnimationActive={false}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </div>
-            </motion.article>
-          )}
+          {/* Linky, Solar PV & Home Battery Flow Hub */}
+          {energySummary && <EnergyHubCard summary={energySummary} />}
 
           {/* Network Protection (AdGuard / Pi-hole) */}
           {capabilities.has_network_protection && netSwitch && (
@@ -320,6 +267,25 @@ export function EcosystemHub({
                 </motion.article>
               );
             })}
+
+          {/* Internet Boxes / ISP Routers (Freebox, Orange, Sosh, Bbox, SFR, Starlink) */}
+          {internetBoxes.map((box) => (
+            <InternetBoxCard
+              key={box.brand}
+              box={box}
+              onCallService={onCallService}
+            />
+          ))}
+
+          {/* Gaming consoles (Xbox, PlayStation/PSN, Nintendo, Steam) */}
+          {consoles.map((con) => (
+            <ConsoleCard
+              key={con.entity_id}
+              entity={con}
+              linked={linkedMap.get(con.entity_id)}
+              onCallService={onCallService}
+            />
+          ))}
         </div>
       )}
 

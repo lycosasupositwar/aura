@@ -1,5 +1,26 @@
 # Changelog — Aura Dashboard
 
+## 1.7.0
+- **Hub Énergie intelligent (`EnergyHubCard.tsx` & `energy.ts`) :**
+  - Détection et mappage automatique **Linky / Enedis** (puissance `PAPP`/`SINSTS`, injection `SINSTI`, **tarif Tempo Bleu/Blanc/Rouge & HC/HP**), **Panneaux solaires / PV** (Enphase, SolarEdge, Fronius, Hoymiles/OpenDTU, Huawei, SMA, APsystems…) et **Batteries de stockage maison** (Powerwall, Victron, Luna2000, Zendure, EcoFlow, Marstek, Solix, IQ Battery…) sans jamais confondre avec les petites batteries de capteurs.
+  - Normalisation automatique `W` / `kW` / `VA` / `Wh` / `kWh`, calcul en temps réel du **% d’autonomie** et de la **charge maison**.
+  - Visuel complet avec nœuds animés (**Solaire**, **Batterie** avec jauge %, **Linky / Réseau** import ou injection, **Maison**) et courbe de puissance.
+  - Mode Démo enrichi avec **Linky** (`130 VA`, `HP Bleu`), **Solaire** (`2.2 kW`, `12.4 kWh/jour`) et **Batterie Solaire** (`78 %`, charge `+890 W`).
+
+## 1.6.0
+- **Cartes dédiées Box Internet & Routeurs (`InternetBoxCard.tsx`) :**
+  - Détection automatique des box françaises et routeurs : **Freebox**, **Orange Livebox**, **Sosh**, **Bouygues Bbox**, **SFR Box**, **Starlink**, **UniFi**, **Fritz!Box**, **ASUS**, **OpenWrt**, **pfSense / OPNsense**.
+  - Regroupement automatique par box : état **En ligne / Hors ligne**, débits **Download (`↓`) / Upload (`↑`)** à 1 décimale, **ping (ms)** et bouton direct **Wi-Fi (Actif / Coupé)**.
+  - Nouvelle nature manuelle **Box / Routeur** (`router`) dans le sélecteur de carte (validée côté Go et persistée en SQLite).
+  - Mode Démo enrichi avec une **Freebox** (942.5 / 584.2 Mb/s, Wi-Fi actif, WAN en ligne).
+
+## 1.5.0
+- **Cartes dédiées Consoles & Gaming (`ConsoleCard.tsx`) :**
+  - Détection automatique des consoles **Xbox**, **PlayStation / PSN** (PS3/PS4/PS5), **Nintendo Switch** et **Steam / Steam Deck** (dans le backend Go et côté frontend).
+  - Cartes aux couleurs de chaque plateforme (halo émeraude Xbox, bleu PSN, rouge Nintendo, cyan Steam), affichage du **jeu en cours** (`app_name`, `media_title`, `game`, `source`), badge **puissance liée (W)** et commandes directes **Allumer / Éteindre** et **Lecture / Pause**.
+  - Support du domaine **`remote`** (allowlist Go + découverte auto) et nouvelle nature manuelle **Console / Gaming** (`console`) dans le sélecteur de carte.
+  - Onglet **Média & Gaming** et données de démonstration enrichies (Xbox Series X en jeu sur *Forza Horizon 5* + PS5 en veille).
+
 ## 1.4.0
 - **Nature de carte personnalisable (`custom_type`) :** nouveau sélecteur visuel en 2 taps (icône formes sur chaque carte) permettant de transformer facilement n’importe quelle entité (ex. prise connectée → **Lampe**, **Machine**, **Garage / Porte**, **Chauffage**, **Ventilateur**, **TV / Média**, **Café / Cuisine**, **Recharge** ou **Prise**).
 - **Adaptation complète :** icône, halo lumineux, pulsation de cycle actif, onglets (**Lumières**, **Climat & Volets**, **Média & Robots**), bouton maître des lumières d’une pièce et capsule des appareils actifs s’adaptent automatiquement tout en conservant le vrai domaine Home Assistant pour les commandes.

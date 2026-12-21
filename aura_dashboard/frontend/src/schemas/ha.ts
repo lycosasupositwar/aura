@@ -31,6 +31,7 @@ export const EntityDomainSchema = z.enum([
   'lawn_mower',
   'valve',
   'siren',
+  'remote',
 ]);
 
 export const HAEntitySchema = z.object({
@@ -67,6 +68,8 @@ export const CustomEntityTypeSchema = z.enum([
   'coffee',
   'charger',
   'outlet',
+  'console',
+  'router',
 ]);
 export type CustomEntityType = z.infer<typeof CustomEntityTypeSchema>;
 
@@ -128,6 +131,9 @@ export const EcosystemCapabilitiesSchema = z.object({
   has_matter: z.boolean(),
   has_3d_printer: z.boolean(),
   has_vacuum_or_mower: z.boolean(),
+  has_gaming: z.boolean().default(false),
+  has_router: z.boolean().default(false),
+  has_home_battery: z.boolean().default(false),
 });
 export type EcosystemCapabilities = z.infer<typeof EcosystemCapabilitiesSchema>;
 
@@ -155,6 +161,9 @@ export const EMPTY_ECOSYSTEM: EcosystemProfile = {
     has_matter: false,
     has_3d_printer: false,
     has_vacuum_or_mower: false,
+    has_gaming: false,
+    has_router: false,
+    has_home_battery: false,
   },
 };
 

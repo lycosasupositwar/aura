@@ -101,3 +101,123 @@ export function cleanDisplayName(raw: string): string {
     .trim();
   return cleaned || raw;
 }
+
+export type ConsolePlatform = 'xbox' | 'playstation' | 'nintendo' | 'steam';
+
+const XBOX_RE = /\b(xbox|xbl|series[_\s]?[xs]|xbox[_\s]?one)\b/i;
+const PSN_RE = /\b(playstation|psn|ps[345])\b/i;
+const NINTENDO_RE = /\b(nintendo|switch[_\s]?(oled|lite|console))\b/i;
+const STEAM_RE = /\b(steam|steam[_\s]?deck)\b/i;
+
+/**
+ * Automatically identifies gaming console entities (Xbox, PlayStation/PSN,
+ * Nintendo Switch, Steam) from entity_id, friendly_name, or source.
+ */
+export function detectConsolePlatform(entity: {
+  entity_id: string;
+  friendly_name: string;
+  domain: string;
+  attributes?: Record<string, unknown>;
+}): ConsolePlatform | null {
+  if (entity.domain === 'sensor' && !/status|state|etat|online|playing/i.test(entity.entity_id)) {
+    return null;
+  }
+  const source = typeof entity.attributes?.source === 'string' ? entity.attributes.source : '';
+  const hay = `${entity.entity_id} ${entity.friendly_name} ${source}`;
+  if (XBOX_RE.test(hay)) return 'xbox';
+  if (PSN_RE.test(hay)) return 'playstation';
+  if (NINTENDO_RE.test(hay)) return 'nintendo';
+  if (STEAM_RE.test(hay)) return 'steam';
+  return null;
+}
+
+export type ISPBrand = 'freebox' | 'orange' | 'sosh' | 'bouygues' | 'sfr' | 'starlink' | 'router';
+
+export interface InternetBoxSummary {
+  brand: ISPBrand;
+  name: string;
+  online: boolean | null;
+  downloadSensor?: { state: string; unit: string };
+  uploadSensor?: { state: string; unit: string };
+  pingSensor?: { state: string; unit: string };
+  wifiSwitchEntityId?: string;
+  wifiOn?: boolean;
+  rebootEntityId?: string;
+}
+
+const ISP_MATCHERS: Array<{ brand: ISPBrand; label: string; re: RegExp }> = [
+  { brand: 'freebox', label: 'Freebox', re: /\bfreebox\b/i },
+  { brand: 'sosh', label: 'Box Sosh', re: /\bsosh\b/i },
+  { brand: 'orange', label: 'Livebox Orange', re: /\b(livebox|orange[_\s]?box)\b/i },
+  { brand: 'bouygues', label: 'Bbox Bouygues', re: /\b(bbox|bouygues)\b/i },
+  { brand: 'sfr', label: 'SFR Box', re: /\b(sfr[_\s]?box|sfrbox|neufbox)\b/i },
+  { brand: 'starlink', label: 'Starlink', re: /\bstarlink\b/i },
+  {
+    brand: 'router',
+    label: 'Routeur',
+    re: /\b(fritz[_\s]?box|asuswrt|openwrt|pfsense|opnsense|unifi[_\s]?(gateway|udm|dream)|eero|deco[_\s]?router)\b/i,
+  },
+];
+
+export function detectInternetBoxBrand(entity: {
+  entity_id: string;
+  friendly_name: string;
+}): { brand: ISPBrand; label: string } | null {
+  const hay = `${entity.entity_id} ${entity.friendly_name}`;
+  for (const m of ISP_MATCHERS) {
+    if (m.re.test(hay)) return { brand: m.brand, label: m.label };
+  }
+  return null;
+}
+
+/**
+ * Groups Internet box / ISP router sensors and switches into clean summary cards
+ * (download, upload, ping, WAN connectivity, Wi-Fi switch).
+ */
+export function extractInternetBoxes(
+  entities: Array<{
+    entity_id: string;
+    domain: string;
+    state: string;
+    friendly_name: string;
+    device_class?: string;
+    unit?: string;
+  }>,
+): InternetBoxSummary[] {
+  const byBrand = new Map<ISPBrand, InternetBoxSummary>();
+
+  for (const ent of entities) {
+    const match = detectInternetBoxBrand(ent);
+    if (!match) continue;
+
+    let box = byBrand.get(match.brand);
+    if (!box) {
+      box = {
+        brand: match.brand,
+        name: match.label,
+        online: null,
+      };
+      byBrand.set(match.brand, box);
+    }
+
+    const hay = `${ent.entity_id} ${ent.friendly_name}`.toLowerCase();
+    const dc = (ent.device_class ?? '').toLowerCase();
+
+    if (ent.domain === 'binary_sensor' && (dc === 'connectivity' || /wan|internet|link|online|etat|connection/.test(hay))) {
+      box.online = ent.state === 'on';
+    } else if (ent.domain === 'sensor') {
+      if (!box.downloadSensor && /(download|descendant|rx|down[_\s]?speed|debit[_\s]?desc|reception)/.test(hay)) {
+        box.downloadSensor = { state: ent.state, unit: ent.unit ?? 'Mb/s' };
+      } else if (!box.uploadSensor && /(upload|montant|tx|up[_\s]?speed|debit[_\s]?mont|emission)/.test(hay)) {
+        box.uploadSensor = { state: ent.state, unit: ent.unit ?? 'Mb/s' };
+      } else if (!box.pingSensor && /(ping|latenc)/.test(hay)) {
+        box.pingSensor = { state: ent.state, unit: ent.unit ?? 'ms' };
+      }
+    } else if (ent.domain === 'switch' && !box.wifiSwitchEntityId && /(wifi|wi_fi|wi-fi|wlan)/.test(hay)) {
+      box.wifiSwitchEntityId = ent.entity_id;
+      box.wifiOn = ent.state === 'on';
+    }
+  }
+
+  return Array.from(byBrand.values());
+}

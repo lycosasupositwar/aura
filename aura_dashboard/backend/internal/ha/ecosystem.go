@@ -48,6 +48,9 @@ type EcosystemCapabilities struct {
 	HasMatter            bool `json:"has_matter"`
 	Has3DPrinter         bool `json:"has_3d_printer"`
 	HasVacuumOrMower     bool `json:"has_vacuum_or_mower"`
+	HasGaming            bool `json:"has_gaming"`
+	HasRouter            bool `json:"has_router"`
+	HasHomeBattery       bool `json:"has_home_battery"`
 }
 
 // EcosystemProfile is returned in /api/bootstrap and pushed via ecosystem_updated.
@@ -104,6 +107,12 @@ var communityCatalog = []catalogEntry{
 	{ID: "cloudflared", Name: "Cloudflared", Category: "network", SlugTokens: []string{"cloudflared"}, EntityTokens: []string{"cloudflare"}, DefaultSum: "Tunnel sécurisé HTTPS"},
 	{ID: "nginx_proxy", Name: "Nginx Proxy Manager", Category: "network", SlugTokens: []string{"nginxproxymanager", "nginx_proxy", "npm"}, DefaultSum: "Reverse proxy SSL"},
 	{ID: "unifi", Name: "UniFi", Category: "network", SlugTokens: []string{"unifi"}, EntityTokens: []string{"unifi"}, DefaultSum: "Infrastructure réseau"},
+	{ID: "freebox", Name: "Freebox", Category: "network", SlugTokens: []string{"freebox"}, EntityTokens: []string{"freebox"}, DefaultSum: "Box Internet Free"},
+	{ID: "livebox", Name: "Orange / Sosh Livebox", Category: "network", SlugTokens: []string{"livebox", "orange", "sosh"}, EntityTokens: []string{"livebox", "sosh"}, DefaultSum: "Box Internet Orange / Sosh"},
+	{ID: "bbox", Name: "Bouygues Bbox", Category: "network", SlugTokens: []string{"bbox", "bouygues"}, EntityTokens: []string{"bbox", "bouygues"}, DefaultSum: "Box Internet Bouygues"},
+	{ID: "sfr_box", Name: "SFR Box", Category: "network", SlugTokens: []string{"sfr"}, EntityTokens: []string{"sfr_box", "sfrbox"}, DefaultSum: "Box Internet SFR"},
+	{ID: "starlink", Name: "Starlink", Category: "network", SlugTokens: []string{"starlink"}, EntityTokens: []string{"starlink"}, DefaultSum: "Internet satellite Starlink"},
+	{ID: "router", Name: "Routeur / Box", Category: "network", SlugTokens: []string{"openwrt", "fritz", "opnsense", "pfsense"}, EntityTokens: []string{"fritzbox", "asuswrt", "openwrt", "pfsense", "opnsense", "tplink_deco", "eero"}, DefaultSum: "Routeur & accès Internet"},
 
 	// Média
 	{ID: "music_assistant", Name: "Music Assistant", Category: "media", SlugTokens: []string{"music_assistant", "mass"}, EntityTokens: []string{"mass_", "music_assistant"}, DefaultSum: "Audio multi-pièces"},
@@ -112,9 +121,17 @@ var communityCatalog = []catalogEntry{
 	{ID: "spotify", Name: "Spotify", Category: "media", EntityTokens: []string{"spotify"}, DefaultSum: "Streaming musical"},
 	{ID: "sonos", Name: "Sonos", Category: "media", EntityTokens: []string{"sonos"}, DefaultSum: "Enceintes multi-pièces"},
 
+	// Gaming & Consoles
+	{ID: "xbox", Name: "Xbox", Category: "gaming", SlugTokens: []string{"xbox"}, EntityTokens: []string{"xbox", "xbl", "series_x", "series_s"}, DefaultSum: "Console Xbox & Xbox Live"},
+	{ID: "playstation", Name: "PlayStation / PSN", Category: "gaming", SlugTokens: []string{"ps5", "ps4", "playstation", "psn"}, EntityTokens: []string{"playstation", "psn", "ps5", "ps4"}, DefaultSum: "Console PlayStation & PSN"},
+	{ID: "nintendo", Name: "Nintendo Switch", Category: "gaming", EntityTokens: []string{"nintendo", "switch_oled", "switch_console"}, DefaultSum: "Console Nintendo"},
+	{ID: "steam", Name: "Steam", Category: "gaming", EntityTokens: []string{"steam", "steam_deck"}, DefaultSum: "PC Gaming & Steam Deck"},
+
 	// Énergie & Mobilité
-	{ID: "energy", Name: "Énergie & Puissance", Category: "energy", EntityTokens: []string{"linky", "tic_", "puissance", "consommation"}, DeviceClasses: []string{"power", "energy"}, DefaultSum: "Suivi énergétique temps réel"},
-	{ID: "solar", Name: "Solaire / PV", Category: "energy", EntityTokens: []string{"solar", "solaire", "photovolt", "enphase", "solaredge", "fronius", "pv_"}, DefaultSum: "Production photovoltaïque"},
+	{ID: "linky", Name: "Linky / Enedis", Category: "energy", SlugTokens: []string{"linky", "enedis", "zlinky", "lixee"}, EntityTokens: []string{"linky", "enedis", "zlinky", "lixee", "papp", "sinsts", "tempo", "ptec"}, DefaultSum: "Compteur Linky & tarif Tempo/HC-HP"},
+	{ID: "energy", Name: "Énergie & Puissance", Category: "energy", EntityTokens: []string{"tic_", "puissance", "consommation", "grid_power"}, DeviceClasses: []string{"power", "energy"}, DefaultSum: "Suivi énergétique temps réel"},
+	{ID: "solar", Name: "Solaire / PV", Category: "energy", EntityTokens: []string{"solar", "solaire", "photovolt", "enphase", "solaredge", "fronius", "hoymiles", "opendtu", "huawei_solar", "sma", "apsystems", "pv_"}, DefaultSum: "Production photovoltaïque"},
+	{ID: "home_battery", Name: "Batterie Solaire", Category: "energy", EntityTokens: []string{"powerwall", "victron", "luna2000", "zendure", "ecoflow", "marstek", "solix", "iq_battery", "home_battery", "batterie_solaire", "batterie_maison", "battery_power"}, DefaultSum: "Stockage batterie maison"},
 	{ID: "ev_charger", Name: "Borne VE", Category: "energy", EntityTokens: []string{"wallbox", "ev_charger", "borne", "tesla", "zappi", "ocpp", "evcc"}, DefaultSum: "Recharge véhicule électrique"},
 
 	// Automatisation & Système
@@ -298,10 +315,14 @@ func (c *Client) BuildEcosystemProfile() EcosystemProfile {
 			if m.EntityCount > 0 || m.ID == "frigate" {
 				caps.HasCameras = true
 			}
-		case "energy":
+		case "energy", "linky":
 			caps.HasEnergy = true
 		case "solar":
 			caps.HasSolar = true
+			caps.HasEnergy = true
+		case "home_battery":
+			caps.HasHomeBattery = true
+			caps.HasEnergy = true
 		case "ev_charger":
 			caps.HasEV = true
 		case "presence":
@@ -324,6 +345,10 @@ func (c *Client) BuildEcosystemProfile() EcosystemProfile {
 			caps.Has3DPrinter = true
 		case "robot_home":
 			caps.HasVacuumOrMower = true
+		case "xbox", "playstation", "nintendo", "steam":
+			caps.HasGaming = true
+		case "unifi", "freebox", "livebox", "bbox", "sfr_box", "starlink", "router":
+			caps.HasRouter = true
 		}
 	}
 
