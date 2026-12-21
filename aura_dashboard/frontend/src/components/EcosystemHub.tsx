@@ -70,11 +70,27 @@ export function EcosystemHub({
       (e.unit === '%' || /blocage|blocked|percent/i.test(e.entity_id)),
   );
   const cameras = entities.filter((e) => e.domain === 'camera').slice(0, 2);
-  const consoles = entities.filter(
-    (e) =>
-      preferences[e.entity_id]?.custom_type === 'console' ||
-      detectConsolePlatform(e) !== null,
-  );
+  const consoles = (() => {
+    const raw = entities.filter(
+      (e) =>
+        preferences[e.entity_id]?.custom_type === 'console' ||
+        detectConsolePlatform(e) !== null,
+    );
+    const domainPriority = (d: string) =>
+      d === 'media_player' ? 0 : d === 'remote' ? 1 : d === 'switch' ? 2 : 3;
+    const dedup = new Map<string, HAEntity>();
+    for (const c of raw) {
+      const platform = detectConsolePlatform(c) ?? 'generic';
+      const normalizedKey = c.device_id
+        ? `dev:${c.device_id}`
+        : `${platform}:${c.friendly_name.toLowerCase().replace(/[^a-z0-9]+/g, '')}`;
+      const existing = dedup.get(normalizedKey);
+      if (!existing || domainPriority(c.domain) < domainPriority(existing.domain)) {
+        dedup.set(normalizedKey, c);
+      }
+    }
+    return Array.from(dedup.values());
+  })();
   const internetBoxes = extractInternetBoxes(entities);
 
   const hasCards =

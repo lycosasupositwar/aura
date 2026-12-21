@@ -179,6 +179,7 @@ export const BootstrapResponseSchema = z.object({
   quarantined_count: z.number().int().nonnegative(),
   ecosystem: EcosystemProfileSchema.default(EMPTY_ECOSYSTEM),
   panel_path: z.string().max(128).default('/aura_dashboard'),
+  intro_seen: z.boolean().default(false),
 });
 export type BootstrapResponse = z.infer<typeof BootstrapResponseSchema>;
 

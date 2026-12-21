@@ -15,6 +15,7 @@ import { LightControlModal } from './components/LightControlModal';
 import { AlarmControlModal } from './components/AlarmControlModal';
 import { EntityTypeModal } from './components/EntityTypeModal';
 import { InboxDrawer } from './components/InboxDrawer';
+import { RocketLaunchIntro } from './components/RocketLaunchIntro';
 import type { HAArea, HAEntity } from './schemas/ha';
 import { isNoiseEntity, detectConsolePlatform } from './utils/security';
 import { buildEntitySensorLinks } from './utils/entityLinks';
@@ -56,6 +57,7 @@ export default function App() {
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
   const [selectedAlarmId, setSelectedAlarmId] = useState<string | null>(null);
   const [typePickerEntityId, setTypePickerEntityId] = useState<string | null>(null);
+  const [replayIntro, setReplayIntro] = useState(false);
   const [hour, setHour] = useState(() => new Date().getHours());
 
   useEffect(() => {
@@ -638,7 +640,20 @@ export default function App() {
         onToggleEditMode={() => setEditMode((v) => !v)}
         onInboxAction={ha.handleInboxAction}
         onResetLearning={ha.resetLearning}
+        onReplayIntro={() => {
+          setSettingsOpen(false);
+          setReplayIntro(true);
+        }}
       />
+
+      {(!ha.introSeen || replayIntro) && (
+        <RocketLaunchIntro
+          onComplete={() => {
+            setReplayIntro(false);
+            void ha.markIntroSeen();
+          }}
+        />
+      )}
     </div>
   );
 }

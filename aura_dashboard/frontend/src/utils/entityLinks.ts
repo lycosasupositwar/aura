@@ -31,8 +31,13 @@ const CONTROLLABLE_DOMAINS = new Set([
 const DOOR_ACTUATOR_RE =
   /(porte|garage|portail|gate|barri[eè]re|trigger|contact|impulsion|ouverture|shutter|door)/i;
 
+const PLUG_NAME_RE = /\b(prise|plug|socket|multiprise|outlet)\b/i;
+const TRIGGER_RE = /(trigger|contact|impulsion|bouton|button|relais|relay)/i;
 const GARAGE_RE = /(garage|portail|gate|barri[eè]re)/i;
 
+// Generic & room words excluded from Tier-2 token matching so unrelated devices
+// sharing a room name (e.g. "Prise porte garage" & "Porte garage Trigger")
+// never leak power/opening sensors onto each other.
 const STOP_WORDS = new Set([
   'switch',
   'button',
@@ -49,6 +54,9 @@ const STOP_WORDS = new Set([
   'relais',
   'prise',
   'plug',
+  'socket',
+  'outlet',
+  'multiprise',
   'power',
   'puissance',
   'energy',
@@ -75,6 +83,17 @@ const STOP_WORDS = new Set([
   'presence',
   'running',
   'charging',
+  'garage',
+  'porte',
+  'salon',
+  'cuisine',
+  'chambre',
+  'bureau',
+  'entree',
+  'buanderie',
+  'jardin',
+  'terrasse',
+  'maison',
   'de',
   'du',
   'la',
@@ -98,6 +117,34 @@ function shareSignificantToken(a: string[], b: string[]): boolean {
   if (a.length === 0 || b.length === 0) return false;
   const setB = new Set(b);
   return a.some((tok) => setB.has(tok));
+}
+
+function isSmartPlug(ent: HAEntity): boolean {
+  const hay = `${ent.entity_id} ${ent.friendly_name}`;
+  return ent.domain === 'switch' && PLUG_NAME_RE.test(hay) && !TRIGGER_RE.test(hay);
+}
+
+function isDoorActuatorEntity(ent: HAEntity): boolean {
+  if (
+    ent.domain !== 'switch' &&
+    ent.domain !== 'button' &&
+    ent.domain !== 'cover' &&
+    ent.domain !== 'lock'
+  ) {
+    return false;
+  }
+  // Never treat a smart plug (e.g. "Prise porte garage") as a door actuator.
+  if (isSmartPlug(ent)) return false;
+  const hay = `${ent.entity_id} ${ent.friendly_name}`;
+  return DOOR_ACTUATOR_RE.test(hay) || TRIGGER_RE.test(hay);
+}
+
+function doorActuatorPriority(ent: HAEntity): number {
+  const hay = `${ent.entity_id} ${ent.friendly_name}`;
+  if (TRIGGER_RE.test(hay) || ent.domain === 'button') return 0;
+  if (ent.domain === 'cover') return 1;
+  if (ent.domain === 'lock') return 2;
+  return 3;
 }
 
 function assignSensor(info: LinkedSensorInfo, sensor: HAEntity): void {
@@ -167,10 +214,10 @@ function hasAnySensor(info: LinkedSensorInfo): boolean {
 }
 
 /**
- * Automatically pairs actuators with their related sensors using a 3-tier strategy:
+ * Automatically pairs actuators with their related sensors using a strict 3-tier strategy:
  * 1. Exact Home Assistant device_id (same physical device: plug + power, TRV + temp, etc.)
- * 2. Shared semantic name tokens (e.g. switch.lave_linge <-> sensor.lave_linge_power)
- * 3. Same area_id + domain semantics (e.g. Garage dry-contact trigger <-> garage_door sensor)
+ * 2. Shared non-generic semantic name tokens (same room preferred)
+ * 3. Same area_id semantic pairing for split dry-contact door/garage triggers (1 sensor -> max 1 actuator)
  */
 export function buildEntitySensorLinks(
   entities: HAEntity[],
@@ -204,14 +251,18 @@ export function buildEntitySensorLinks(
     }
   }
 
-  for (const ent of entities) {
-    if (!CONTROLLABLE_DOMAINS.has(ent.domain)) continue;
+  // Track claimed opening sensors so a single door/garage sensor never binds to two cards.
+  const claimedOpeningSensors = new Set<string>();
 
+  // Prioritize explicit door triggers / buttons / covers / locks first.
+  const controllables = entities
+    .filter((e) => CONTROLLABLE_DOMAINS.has(e.domain))
+    .sort((a, b) => doorActuatorPriority(a) - doorActuatorPriority(b));
+
+  for (const ent of controllables) {
     const info: LinkedSensorInfo = { isGarageOrDoor: false };
     const entTokens = normalizeTokens(`${ent.entity_id} ${ent.friendly_name}`);
-    const isDoorActuator =
-      (ent.domain === 'switch' || ent.domain === 'button' || ent.domain === 'cover' || ent.domain === 'lock') &&
-      (DOOR_ACTUATOR_RE.test(ent.entity_id) || DOOR_ACTUATOR_RE.test(ent.friendly_name));
+    const isDoorActuator = isDoorActuatorEntity(ent);
 
     const areaName = areaNameById.get(ent.area_id) ?? '';
     const isGarageContext =
@@ -223,30 +274,47 @@ export function buildEntitySensorLinks(
     if (ent.device_id) {
       const devSensors = sensorsByDevice.get(ent.device_id) ?? [];
       for (const s of devSensors) {
+        const dc = (s.device_class ?? '').toLowerCase();
+        const isOpening =
+          s.domain === 'binary_sensor' &&
+          (dc === 'garage_door' || dc === 'door' || dc === 'opening' || dc === 'window');
+        if (isOpening && (!isDoorActuator || claimedOpeningSensors.has(s.entity_id))) {
+          continue;
+        }
         assignSensor(info, s);
+        if (isOpening && info.openingSensor?.entity_id === s.entity_id) {
+          claimedOpeningSensors.add(s.entity_id);
+        }
       }
     }
 
-    // Tier 2: Shared semantic name tokens (same room preferred, then global).
+    // Tier 2: Shared non-generic semantic name tokens (same room only if both have area_id).
     for (const s of sensors) {
       if (s.device_id && ent.device_id && s.device_id === ent.device_id) continue;
       if (s.area_id && ent.area_id && s.area_id !== ent.area_id) continue;
       const st = sensorTokens.get(s.entity_id) ?? [];
-      if (shareSignificantToken(entTokens, st)) {
-        // Avoid falsely attaching a door/opening sensor to an unrelated light/switch.
-        const dc = (s.device_class ?? '').toLowerCase();
-        const isOpening = dc === 'garage_door' || dc === 'door' || dc === 'opening' || dc === 'window';
-        if (isOpening && !isDoorActuator) continue;
-        assignSensor(info, s);
+      if (!shareSignificantToken(entTokens, st)) continue;
+
+      const dc = (s.device_class ?? '').toLowerCase();
+      const isOpening =
+        s.domain === 'binary_sensor' &&
+        (dc === 'garage_door' || dc === 'door' || dc === 'opening' || dc === 'window');
+      if (isOpening && (!isDoorActuator || claimedOpeningSensors.has(s.entity_id))) {
+        continue;
+      }
+      assignSensor(info, s);
+      if (isOpening && info.openingSensor?.entity_id === s.entity_id) {
+        claimedOpeningSensors.add(s.entity_id);
       }
     }
 
     // Tier 3: Same-area semantic pairing for split dry-contact door/garage triggers.
     if (!info.openingSensor && isDoorActuator && ent.area_id) {
       const areaSensors = sensorsByArea.get(ent.area_id) ?? [];
-      const openingCandidate = areaSensors.find((s) => {
-        if (s.domain !== 'binary_sensor') return false;
+      const candidates = areaSensors.filter((s) => {
+        if (s.domain !== 'binary_sensor' || claimedOpeningSensors.has(s.entity_id)) return false;
         const dc = (s.device_class ?? '').toLowerCase();
+        if (dc === 'window') return false;
         return (
           dc === 'garage_door' ||
           dc === 'door' ||
@@ -254,13 +322,22 @@ export function buildEntitySensorLinks(
           /(porte|garage|portail|gate|ouverture|door)/i.test(`${s.entity_id} ${s.friendly_name}`)
         );
       });
+
+      // Prefer garage_door over generic door/opening.
+      candidates.sort((a, b) => {
+        const aScore = (a.device_class ?? '').toLowerCase() === 'garage_door' ? 0 : 1;
+        const bScore = (b.device_class ?? '').toLowerCase() === 'garage_door' ? 0 : 1;
+        return aScore - bScore;
+      });
+
+      const openingCandidate = candidates[0];
       if (openingCandidate) {
         info.openingSensor = openingCandidate;
         info.isGarageOrDoor = true;
+        claimedOpeningSensors.add(openingCandidate.entity_id);
       }
     }
 
-    // For locks/covers/door triggers without a linked binary_sensor, mark context clearly.
     if ((ent.domain === 'lock' || isGarageContext) && isDoorActuator && info.openingSensor) {
       info.isGarageOrDoor = true;
     }

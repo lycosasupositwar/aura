@@ -6,6 +6,7 @@ import {
   Link2,
   Monitor,
   Moon,
+  Rocket,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -27,6 +28,7 @@ interface InboxDrawerProps {
   onToggleEditMode: () => void;
   onInboxAction: (entityId: string, action: 'accept' | 'dismiss') => Promise<void>;
   onResetLearning: () => Promise<void>;
+  onReplayIntro: () => void;
 }
 
 const THEME_OPTIONS: Array<{ value: ThemeMode; label: string; icon: typeof Sun }> = [
@@ -47,6 +49,7 @@ export function InboxDrawer({
   onToggleEditMode,
   onInboxAction,
   onResetLearning,
+  onReplayIntro,
 }: InboxDrawerProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<'path' | 'url' | null>(null);
@@ -328,8 +331,16 @@ export function InboxDrawer({
               {/* Reset learning */}
               <section className="space-y-2.5 border-t border-slate-200/70 pt-5 dark:border-slate-800">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Apprentissage contextuel
+                  Expérience & Apprentissage
                 </h3>
+                <button
+                  type="button"
+                  onClick={onReplayIntro}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-indigo-300/60 bg-indigo-500/10 px-4 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-500/30 dark:text-indigo-200"
+                >
+                  <Rocket className="h-4 w-4" />
+                  Revoir l’animation de décollage
+                </button>
                 {!confirmReset ? (
                   <button
                     type="button"

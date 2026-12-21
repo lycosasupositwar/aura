@@ -8,6 +8,7 @@ export const MOCK_BOOTSTRAP: BootstrapResponse = {
   theme: 'auto',
   quarantined_count: 4,
   panel_path: '/aura_dashboard',
+  intro_seen: false,
   areas: [
     { area_id: 'salon', name: 'Salon', icon: 'sofa' },
     { area_id: 'cuisine', name: 'Cuisine', icon: 'utensils' },

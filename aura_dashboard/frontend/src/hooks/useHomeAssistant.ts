@@ -39,6 +39,7 @@ export interface UseHomeAssistantState {
   quarantinedCount: number;
   ecosystem: EcosystemProfile;
   panelPath: string;
+  introSeen: boolean;
   theme: ThemeMode;
   error: string | null;
   callService: (
@@ -51,6 +52,7 @@ export interface UseHomeAssistantState {
   toggleHide: (entityId: string) => Promise<void>;
   setCustomType: (entityId: string, customType: CustomEntityType) => Promise<void>;
   setTheme: (theme: ThemeMode) => Promise<void>;
+  markIntroSeen: () => Promise<void>;
   handleInboxAction: (entityId: string, action: 'accept' | 'dismiss') => Promise<void>;
   resetLearning: () => Promise<void>;
 }
@@ -67,6 +69,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
   const [quarantinedCount, setQuarantinedCount] = useState(0);
   const [ecosystem, setEcosystem] = useState<EcosystemProfile>(EMPTY_ECOSYSTEM);
   const [panelPath, setPanelPath] = useState('/aura_dashboard');
+  const [introSeen, setIntroSeen] = useState(true);
   const [theme, setThemeState] = useState<ThemeMode>('auto');
   const [error, setError] = useState<string | null>(null);
 
@@ -89,6 +92,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
     setQuarantinedCount(parsed.quarantined_count);
     setEcosystem(parsed.ecosystem);
     setPanelPath(parsed.panel_path);
+    setIntroSeen(parsed.intro_seen);
     setThemeState(parsed.theme);
   }, []);
 
@@ -411,6 +415,17 @@ export function useHomeAssistant(): UseHomeAssistantState {
     });
   }, []);
 
+  const markIntroSeen = useCallback(async () => {
+    setIntroSeen(true);
+    if (demoModeRef.current) return;
+    await fetch(resolveApiUrl('api/preferences'), {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intro_seen: true }),
+    });
+  }, []);
+
   const handleInboxAction = useCallback(
     async (entityId: string, action: 'accept' | 'dismiss') => {
       setInbox((prev) => prev.filter((item) => item.entity_id !== entityId));
@@ -460,6 +475,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       quarantinedCount,
       ecosystem,
       panelPath,
+      introSeen,
       theme,
       error,
       callService,
@@ -467,6 +483,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       toggleHide,
       setCustomType,
       setTheme,
+      markIntroSeen,
       handleInboxAction,
       resetLearning,
     }),
@@ -482,6 +499,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       quarantinedCount,
       ecosystem,
       panelPath,
+      introSeen,
       theme,
       error,
       callService,
@@ -489,6 +507,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       toggleHide,
       setCustomType,
       setTheme,
+      markIntroSeen,
       handleInboxAction,
       resetLearning,
     ],

@@ -1,5 +1,18 @@
 # Changelog — Aura Dashboard
 
+## 1.8.1
+- **Correctif association Porte de garage / Prise (`entityLinks.ts`) :**
+  - Les prises connectées (`prise`, `plug`, `socket`, `multiprise`, `outlet` sans mot-clé `trigger`/`contact`/`impulsion`/`relais`) ne sont plus jamais détectées à tort comme des portes de garage.
+  - Les mots de pièces/génériques (`garage`, `porte`, `salon`, etc.) sont exclus de l’association par nom afin d’empêcher le capteur `0 W` d’une prise de remonter sur le contact sec.
+  - Chaque capteur d’ouverture (`garage_door` prioritaire, `window` exclu) ne peut être lié qu’à **un seul** actionneur (priorité aux triggers/boutons/covers/serrures).
+- **Déduplication des consoles (`EcosystemHub.tsx`) :** une console exposant plusieurs entités (ex. `media_player` + `remote` pour la même Xbox) n’affiche désormais qu’une seule carte.
+
+## 1.8.0
+- **Animation de décollage premier lancement (`RocketLaunchIntro.tsx`) :**
+  - Séquence cinématique **Full HD 60 FPS** (`devicePixelRatio`) d’une fusée Aura détaillée qui fait décoller la capsule du dashboard dans la **Voie Lactée** (`public/milky-way-hd.jpg` embarqué en local, 100 % compatible CSP).
+  - Champ de 260 étoiles scintillantes passant en traînées de vitesse (warp), particules plasma volumétriques (blanc / ambre / cyan) et fumée douce.
+  - Jouée automatiquement **une seule fois** au premier lancement (`intro_seen` persisté en SQLite dans `/data/db/aura.db`), avec bouton **Passer** et bouton **Revoir l’animation de décollage** dans **Paramètres & Inbox**.
+
 ## 1.7.1
 - **Correctif build TypeScript (`mockData.ts`) :** ajout de la propriété obligatoire `custom_type: ''` sur les deux entrées `preferences` du Mode Démo (résout l’erreur `TS2741` lors de `npm run build`).
 

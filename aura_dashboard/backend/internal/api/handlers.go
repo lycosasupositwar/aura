@@ -112,6 +112,7 @@ func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		"quarantined_count": quarantined,
 		"ecosystem":         h.haClient.BuildEcosystemProfile(),
 		"panel_path":        h.haClient.GetPanelPath(),
+		"intro_seen":        settings["intro_seen"] == "true",
 	})
 }
 
@@ -186,6 +187,7 @@ func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request
 		SortOrder  *int    `json:"sort_order"`
 		CustomType *string `json:"custom_type"`
 		Theme      *string `json:"theme"`
+		IntroSeen  *bool   `json:"intro_seen"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
@@ -199,6 +201,17 @@ func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request
 			return
 		}
 		if err := h.store.SetSetting(ctx, "theme", *req.Theme); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+			return
+		}
+	}
+
+	if req.IntroSeen != nil {
+		val := "false"
+		if *req.IntroSeen {
+			val = "true"
+		}
+		if err := h.store.SetSetting(ctx, "intro_seen", val); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
 			return
 		}
