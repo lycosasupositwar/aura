@@ -1,5 +1,10 @@
 # Changelog — Aura Dashboard
 
+## 1.10.2
+- **Refonte visuelle de l’icône & bandeau Garage (`GarageDoorIcon.tsx`) :**
+  - Icône `24×24` au trait parfaitement alignée sur le style `lucide-react` (`preserveAspectRatio="xMidYMid meet"`, zéro déformation).
+  - Bandeau de porte sectionnelle reconstruit en **CSS + Framer Motion** (4 panneaux coulissants nets, petits hublots, LED de statut et icône voiture Lucide révélée à l’ouverture).
+
 ## 1.10.1
 - **Apprentissage passif depuis les interrupteurs physiques :** `handleStateChangedEvent` enregistre désormais automatiquement dans SQLite les vrais changements d’état déclenchés hors Aura (NSPanel, interrupteurs muraux, assistants vocaux, automatisations) sur les domaines contrôlables (hors entités techniques/`unknown`/`unavailable`), avec anti-doublon de 5 secondes.
 
