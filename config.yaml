@@ -1,0 +1,40 @@
+name: "Aura Dashboard"
+version: "1.0.0"
+slug: "aura_dashboard"
+description: "Dashboard Home Assistant intelligent, auto-découvrant, auto-apprenant, ultra-sécurisé et design 2026 via Ingress."
+url: "https://github.com/example/aura-dashboard-addon"
+arch:
+  - aarch64
+  - amd64
+  - armhf
+  - armv7
+  - i386
+startup: application
+boot: auto
+init: false
+
+# Zero-Config Auth via Home Assistant Ingress
+ingress: true
+ingress_port: 8099
+ingress_entry: "/"
+panel_icon: "mdi:view-dashboard-variant"
+panel_title: "Aura Dashboard"
+
+# Server-side API access (SUPERVISOR_TOKEN injected automatically by Supervisor)
+homeassistant_api: true
+hassio_api: true
+
+# Persisted SQLite database and add-on options live in /data (automatically mapped by Supervisor)
+map:
+  - type: data
+    read_only: false
+
+options:
+  demo_mode: false
+  log_level: "info"
+
+schema:
+  demo_mode: bool
+  log_level: list(debug|info|warn|error)
+
+image: "ghcr.io/example/aura-dashboard-{arch}"

@@ -1,0 +1,220 @@
+package security
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+var (
+	entityIDRegex = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
+	areaIDRegex   = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+	serviceRegex  = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+)
+
+// AllowedServices restricts service calls strictly to legitimate user control domains.
+var AllowedServices = map[string]map[string]struct{}{
+	"light": {
+		"turn_on":  {},
+		"turn_off": {},
+		"toggle":   {},
+	},
+	"switch": {
+		"turn_on":  {},
+		"turn_off": {},
+		"toggle":   {},
+	},
+	"climate": {
+		"set_temperature": {},
+		"set_hvac_mode":   {},
+		"set_preset_mode": {},
+		"turn_on":         {},
+		"turn_off":        {},
+	},
+	"cover": {
+		"open_cover":         {},
+		"close_cover":        {},
+		"stop_cover":         {},
+		"set_cover_position": {},
+		"toggle":             {},
+	},
+	"media_player": {
+		"media_play":       {},
+		"media_pause":      {},
+		"media_play_pause": {},
+		"media_next_track": {},
+		"media_previous_track": {},
+		"volume_set":       {},
+		"volume_mute":      {},
+		"turn_on":          {},
+		"turn_off":         {},
+	},
+	"fan": {
+		"turn_on":        {},
+		"turn_off":       {},
+		"toggle":         {},
+		"set_percentage": {},
+	},
+	"lock": {
+		"lock":   {},
+		"unlock": {},
+	},
+	"vacuum": {
+		"start":          {},
+		"pause":          {},
+		"stop":           {},
+		"return_to_base": {},
+		"locate":         {},
+	},
+	"scene": {
+		"turn_on": {},
+	},
+	"script": {
+		"turn_on": {},
+		"toggle":  {},
+	},
+}
+
+// AllowedServiceDataKeys limits forwarded payload keys per call to reduce attack surface.
+var AllowedServiceDataKeys = map[string]struct{}{
+	"entity_id":      {},
+	"brightness":     {},
+	"brightness_pct": {},
+	"rgb_color":      {},
+	"color_temp":     {},
+	"color_temp_kelvin": {},
+	"temperature":    {},
+	"hvac_mode":      {},
+	"preset_mode":    {},
+	"position":       {},
+	"volume_level":   {},
+	"is_volume_muted": {},
+	"percentage":     {},
+	"transition":     {},
+}
+
+// SupportedDiscoveryDomains lists domains eligible for automatic discovery.
+var SupportedDiscoveryDomains = map[string]struct{}{
+	"light":         {},
+	"switch":        {},
+	"climate":       {},
+	"cover":         {},
+	"media_player":  {},
+	"sensor":        {},
+	"binary_sensor": {},
+	"lock":          {},
+	"vacuum":        {},
+	"fan":           {},
+	"scene":         {},
+	"script":        {},
+	"weather":       {},
+}
+
+// ValidateEntityID checks format and length constraints.
+func ValidateEntityID(entityID string) error {
+	if len(entityID) == 0 || len(entityID) > 128 {
+		return errors.New("invalid entity_id length")
+	}
+	if !entityIDRegex.MatchString(entityID) {
+		return errors.New("invalid entity_id format")
+	}
+	return nil
+}
+
+// ValidateAreaID checks area identifier format.
+func ValidateAreaID(areaID string) error {
+	if areaID == "" {
+		return nil
+	}
+	if !areaIDRegex.MatchString(areaID) {
+		return errors.New("invalid area_id format")
+	}
+	return nil
+}
+
+// ValidateServiceCall verifies domain, service allowlist, and matching entity_id domain.
+func ValidateServiceCall(domain, service, entityID string) error {
+	domain = strings.TrimSpace(domain)
+	service = strings.TrimSpace(service)
+
+	if !serviceRegex.MatchString(domain) || !serviceRegex.MatchString(service) {
+		return errors.New("invalid domain or service format")
+	}
+
+	services, ok := AllowedServices[domain]
+	if !ok {
+		return fmt.Errorf("domain %q is not allowed", domain)
+	}
+	if _, ok := services[service]; !ok {
+		return fmt.Errorf("service %q is not allowed for domain %q", service, domain)
+	}
+
+	if err := ValidateEntityID(entityID); err != nil {
+		return err
+	}
+
+	parts := strings.SplitN(entityID, ".", 2)
+	if len(parts) != 2 || parts[0] != domain {
+		return fmt.Errorf("entity_id domain does not match requested domain %q", domain)
+	}
+	return nil
+}
+
+// FilterServiceData drops unknown keys from client payloads before forwarding to HA.
+func FilterServiceData(raw map[string]any, entityID string) map[string]any {
+	clean := make(map[string]any, len(raw)+1)
+	for k, v := range raw {
+		if _, ok := AllowedServiceDataKeys[k]; ok {
+			clean[k] = v
+		}
+	}
+	clean["entity_id"] = entityID
+	return clean
+}
+
+// IsDiagnosticEntity detects technical/config entities that must be quarantined silently.
+func IsDiagnosticEntity(entityID, deviceClass, entityCategory string) bool {
+	cat := strings.ToLower(strings.TrimSpace(entityCategory))
+	if cat == "diagnostic" || cat == "config" {
+		return true
+	}
+
+	dc := strings.ToLower(strings.TrimSpace(deviceClass))
+	switch dc {
+	case "signal_strength", "update", "enum", "timestamp", "restart", "identify":
+		return true
+	}
+
+	lowerID := strings.ToLower(entityID)
+	diagnosticTokens := []string{
+		"linkquality",
+		"signal_strength",
+		"_rssi",
+		"rssi_",
+		"_lqi",
+		"update.",
+		"_firmware",
+		"_uptime",
+		"_ip_address",
+		"_mac_address",
+		"_zigbee",
+		"_diagnostic",
+	}
+	for _, tok := range diagnosticTokens {
+		if strings.Contains(lowerID, tok) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsValidTheme validates theme preference strings.
+func IsValidTheme(theme string) bool {
+	switch theme {
+	case "light", "dark", "auto":
+		return true
+	default:
+		return false
+	}
+}
