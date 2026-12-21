@@ -500,6 +500,37 @@ export const MOCK_BOOTSTRAP: BootstrapResponse = {
       device_class: 'connectivity',
       attributes: { device_class: 'connectivity' },
     },
+    {
+      entity_id: 'sensor.connectlife_washer_status',
+      domain: 'sensor',
+      state: 'running',
+      friendly_name: 'ConnectLife Lave-linge État',
+      area_id: 'salle_de_bain',
+      device_id: 'dev_connectlife_washer',
+      attributes: {},
+    },
+    {
+      entity_id: 'sensor.connectlife_washer_remaining',
+      domain: 'sensor',
+      state: '38',
+      friendly_name: 'ConnectLife Lave-linge Temps restant',
+      area_id: 'salle_de_bain',
+      device_id: 'dev_connectlife_washer',
+      device_class: 'duration',
+      unit: 'min',
+      attributes: { device_class: 'duration', unit_of_measurement: 'min' },
+    },
+    {
+      entity_id: 'select.connectlife_washer_program',
+      domain: 'select',
+      state: 'Coton 40°',
+      friendly_name: 'ConnectLife Lave-linge Programme',
+      area_id: 'salle_de_bain',
+      device_id: 'dev_connectlife_washer',
+      attributes: {
+        options: ['Coton 40°', 'Éco 40-60', 'Rapide 15 min', 'Délicat'],
+      },
+    },
   ],
   preferences: [
     {
@@ -690,6 +721,15 @@ export const MOCK_BOOTSTRAP: BootstrapResponse = {
         entity_count: 4,
         summary: 'Box Internet Free · 4 entités',
       },
+      {
+        id: 'connectlife',
+        name: 'ConnectLife',
+        category: 'home',
+        source: 'integration',
+        status: 'active',
+        entity_count: 3,
+        summary: 'Électroménager Hisense / Gorenje / Asko · 3 entités',
+      },
     ],
     capabilities: {
       has_alarm: true,
@@ -710,6 +750,7 @@ export const MOCK_BOOTSTRAP: BootstrapResponse = {
       has_gaming: true,
       has_router: true,
       has_home_battery: true,
+      has_smart_appliances: true,
     },
   },
 };

@@ -1,5 +1,12 @@
 # Changelog — Aura Dashboard
 
+## 1.11.0
+- **Support ConnectLife & Électroménager connecté (`ApplianceCard.tsx` & `appliances.ts`) :**
+  - Détection automatique de **ConnectLife** (Hisense, Gorenje, Asko) ainsi que **Home Connect** (Bosch/Siemens/Neff), **LG ThinQ**, **Miele**, **SmartThings**, **Whirlpool** et **Haier hOn**.
+  - Regroupement automatique par `device_id` en une seule carte unifiée : état du cycle (pulsation cyan en cours), **temps restant**, **puissance (W)**, **température (1 décimale)**, **porte ouverte**, **sélecteur de programme** (`select.select_option`) et bouton **Start / Power**.
+  - Backend Go : transfert sécurisé de l’attribut `options` pour les listes de programmes.
+  - Mode Démo enrichi avec un **Lave-linge ConnectLife** en cours (*38 min*, sélecteur de programmes).
+
 ## 1.10.2
 - **Refonte visuelle de l’icône & bandeau Garage (`GarageDoorIcon.tsx`) :**
   - Icône `24×24` au trait parfaitement alignée sur le style `lucide-react` (`preserveAspectRatio="xMidYMid meet"`, zéro déformation).

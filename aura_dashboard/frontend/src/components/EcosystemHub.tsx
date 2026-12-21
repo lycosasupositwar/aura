@@ -15,10 +15,12 @@ import {
   sanitizeSafeUrl,
 } from '../utils/security';
 import { extractEnergySummary } from '../utils/energy';
+import { extractSmartAppliances } from '../utils/appliances';
 import type { LinkedSensorInfo } from '../utils/entityLinks';
 import { ConsoleCard } from './ConsoleCard';
 import { InternetBoxCard } from './InternetBoxCard';
 import { EnergyHubCard } from './EnergyHubCard';
+import { ApplianceCard } from './ApplianceCard';
 
 interface EcosystemHubProps {
   ecosystem: EcosystemProfile;
@@ -92,6 +94,7 @@ export function EcosystemHub({
     return Array.from(dedup.values());
   })();
   const internetBoxes = extractInternetBoxes(entities);
+  const appliances = extractSmartAppliances(entities, preferences);
 
   const hasCards =
     (capabilities.has_alarm && Boolean(alarmEntity)) ||
@@ -99,7 +102,8 @@ export function EcosystemHub({
     (capabilities.has_network_protection && Boolean(netSwitch)) ||
     (capabilities.has_cameras && cameras.length > 0) ||
     consoles.length > 0 ||
-    internetBoxes.length > 0;
+    internetBoxes.length > 0 ||
+    appliances.length > 0;
 
   if (!hasCards && detected_modules.length === 0) {
     return null;
@@ -299,6 +303,15 @@ export function EcosystemHub({
               key={con.entity_id}
               entity={con}
               linked={linkedMap.get(con.entity_id)}
+              onCallService={onCallService}
+            />
+          ))}
+
+          {/* Smart Appliances (ConnectLife, Home Connect, LG ThinQ, Miele, etc.) */}
+          {appliances.map((app) => (
+            <ApplianceCard
+              key={app.key}
+              appliance={app}
               onCallService={onCallService}
             />
           ))}

@@ -265,6 +265,10 @@ export function useHomeAssistant(): UseHomeAssistantState {
             if (service === 'turn_on') nextState = 'on';
             else if (service === 'turn_off') nextState = 'off';
             else if (service === 'toggle') nextState = ent.state === 'on' ? 'off' : 'on';
+          } else if (domain === 'select' || domain === 'input_select') {
+            if (service === 'select_option' && typeof data?.option === 'string') {
+              nextState = data.option;
+            }
           } else if (domain === 'lawn_mower') {
             if (service === 'start_mowing') nextState = 'mowing';
             else if (service === 'pause') nextState = 'paused';

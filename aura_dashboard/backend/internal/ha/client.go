@@ -517,6 +517,7 @@ func sanitizeAttributes(in map[string]any) map[string]any {
 		"game":                  {},
 		"source":                {},
 		"title":                 {},
+		"options":               {},
 	}
 	out := make(map[string]any)
 	for k, v := range in {
@@ -1029,6 +1030,12 @@ func (c *Client) applyDemoService(domain, service, entityID string, payload map[
 				ent.State = "off"
 			} else {
 				ent.State = "on"
+			}
+		}
+	case "select", "input_select":
+		if service == "select_option" {
+			if opt, ok := payload["option"].(string); ok && opt != "" {
+				ent.State = opt
 			}
 		}
 	case "lawn_mower":

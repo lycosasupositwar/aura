@@ -134,6 +134,7 @@ export const EcosystemCapabilitiesSchema = z.object({
   has_gaming: z.boolean().default(false),
   has_router: z.boolean().default(false),
   has_home_battery: z.boolean().default(false),
+  has_smart_appliances: z.boolean().default(false),
 });
 export type EcosystemCapabilities = z.infer<typeof EcosystemCapabilitiesSchema>;
 
@@ -164,6 +165,7 @@ export const EMPTY_ECOSYSTEM: EcosystemProfile = {
     has_gaming: false,
     has_router: false,
     has_home_battery: false,
+    has_smart_appliances: false,
   },
 };
 

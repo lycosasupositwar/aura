@@ -51,6 +51,7 @@ type EcosystemCapabilities struct {
 	HasGaming            bool `json:"has_gaming"`
 	HasRouter            bool `json:"has_router"`
 	HasHomeBattery       bool `json:"has_home_battery"`
+	HasSmartAppliances   bool `json:"has_smart_appliances"`
 }
 
 // EcosystemProfile is returned in /api/bootstrap and pushed via ecosystem_updated.
@@ -147,6 +148,8 @@ var communityCatalog = []catalogEntry{
 	{ID: "presence", Name: "Présence", Category: "home", Domains: []string{"person"}, DefaultSum: "Membres à la maison"},
 	{ID: "calendar", Name: "Calendrier", Category: "home", Domains: []string{"calendar"}, DefaultSum: "Agenda familial"},
 	{ID: "robot_home", Name: "Aspirateurs & Tondeuses", Category: "home", Domains: []string{"vacuum", "lawn_mower"}, DefaultSum: "Entretien automatisé"},
+	{ID: "connectlife", Name: "ConnectLife", Category: "home", SlugTokens: []string{"connectlife"}, EntityTokens: []string{"connectlife", "hisense", "gorenje", "asko"}, DefaultSum: "Électroménager Hisense / Gorenje / Asko"},
+	{ID: "smart_appliances", Name: "Électroménager connecté", Category: "home", SlugTokens: []string{"home_connect", "smartthings", "miele", "thinq"}, EntityTokens: []string{"home_connect", "homeconnect", "thinq", "smartthings", "miele", "whirlpool", "hon_", "lave_linge", "lave_vaisselle", "seche_linge", "washing_machine", "dishwasher", "tumble_dryer", "dryer", "fridge", "refrigerator", "oven"}, DefaultSum: "Lave-linge, four, frigo & lave-vaisselle"},
 	{ID: "printer_3d", Name: "Impression 3D", Category: "home", EntityTokens: []string{"bambu", "octoprint", "moonraker", "klipper", "prusa"}, DefaultSum: "Suivi imprimante 3D"},
 }
 
@@ -345,6 +348,8 @@ func (c *Client) BuildEcosystemProfile() EcosystemProfile {
 			caps.Has3DPrinter = true
 		case "robot_home":
 			caps.HasVacuumOrMower = true
+		case "connectlife", "smart_appliances":
+			caps.HasSmartAppliances = true
 		case "xbox", "playstation", "nintendo", "steam":
 			caps.HasGaming = true
 		case "unifi", "freebox", "livebox", "bbox", "sfr_box", "starlink", "router":
