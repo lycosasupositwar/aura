@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"os/signal"
@@ -102,27 +104,34 @@ func main() {
 }
 
 func spaHandler(distFS fs.FS) http.Handler {
-	fileServer := http.FileServer(http.FS(distFS))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.NotFound(w, r)
 			return
 		}
 
+		// Never delegate to http.FileServer: it issues 301 redirects for "/" and
+		// "index.html", which breaks Home Assistant Ingress subpaths by redirecting
+		// the iframe back to HA's root "/".
 		cleanPath := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-		if cleanPath == "" {
-			cleanPath = "index.html"
-		}
 
-		if info, err := fs.Stat(distFS, cleanPath); err == nil && !info.IsDir() {
-			if strings.HasPrefix(cleanPath, "assets/") {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		if cleanPath != "" && cleanPath != "index.html" {
+			if info, err := fs.Stat(distFS, cleanPath); err == nil && !info.IsDir() {
+				fileBytes, rerr := fs.ReadFile(distFS, cleanPath)
+				if rerr == nil {
+					if ct := mime.TypeByExtension(filepath.Ext(cleanPath)); ct != "" {
+						w.Header().Set("Content-Type", ct)
+					}
+					if strings.HasPrefix(cleanPath, "assets/") {
+						w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					}
+					http.ServeContent(w, r, path.Base(cleanPath), time.Time{}, bytes.NewReader(fileBytes))
+					return
+				}
 			}
-			fileServer.ServeHTTP(w, r)
-			return
 		}
 
-		// SPA fallback to index.html for client-side routes under Ingress.
+		// Always serve index.html directly with 200 OK (no redirects).
 		indexBytes, err := fs.ReadFile(distFS, "index.html")
 		if err != nil {
 			http.Error(w, "frontend bundle not found", http.StatusServiceUnavailable)
@@ -130,6 +139,7 @@ func spaHandler(distFS fs.FS) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(indexBytes)
 	})
 }

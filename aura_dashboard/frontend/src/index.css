@@ -14,7 +14,7 @@
   }
 }
 
-/* Adaptive 2026 time-of-day ambient backdrops */
+/* Adaptive time-of-day ambient backdrops */
 .ambient-morning {
   background:
     radial-gradient(at 15% 15%, rgba(254, 215, 170, 0.55) 0px, transparent 50%),

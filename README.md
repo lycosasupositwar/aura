@@ -1,14 +1,14 @@
 <div align="center">
-  <img src="docs/banner.jpg" alt="Aura Dashboard — Home Assistant Add-on Style 2026" width="100%" />
+  <img src="docs/banner.jpg" alt="Aura Dashboard — Home Assistant Add-on" width="100%" />
 
   <h1>Aura Dashboard</h1>
-  <p><strong>Dashboard Home Assistant intelligent, auto-découvrant, auto-apprenant, ultra-sécurisé et visuellement épuré (style 2026).</strong></p>
+  <p><strong>Dashboard Home Assistant intelligent, auto-découvrant, auto-apprenant, ultra-sécurisé et visuellement épuré.</strong></p>
 
   <p>
     <img src="https://img.shields.io/badge/Home%20Assistant-Add--on-38BDF8?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Home Assistant Add-on" />
     <img src="https://img.shields.io/badge/Auth-Ingress%20Zero--Config-10B981?style=for-the-badge" alt="Ingress Zero-Config" />
     <img src="https://img.shields.io/badge/Build-Local%20(Sans%20GHCR)-F59E0B?style=for-the-badge&logo=docker&logoColor=white" alt="Build local sans GHCR" />
-    <img src="https://img.shields.io/badge/Go%201.23%20%2B%20React%2018-Style%202026-6366F1?style=for-the-badge" alt="Go + React 18" />
+    <img src="https://img.shields.io/badge/Go%201.23%20%2B%20React%2018-Design%20%C3%89pur%C3%A9-6366F1?style=for-the-badge" alt="Go + React 18" />
   </p>
 
   <br />
@@ -36,7 +36,7 @@
 ## Fonctionnalités clés
 
 - **Authentification Zero-Config (Ingress)** : accessible depuis la barre latérale Home Assistant, tablette murale ou smartphone sans jamais manipuler de token Long-Lived.
-- **Design System « 2026 »** : grille **Bento adaptative**, surfaces **glassmorphism**, halos lumineux reflétant la vraie couleur des lampes et ambiance dynamique selon l’heure (Matin / Jour / Soir / Nuit).
+- **Design System Aura** : grille **Bento adaptative**, surfaces **glassmorphism**, halos lumineux reflétant la vraie couleur des lampes et ambiance dynamique selon l’heure (Matin / Jour / Soir / Nuit).
 - **Auto-découverte & Quarantaine douce (Inbox)** : écoute temps réel de `entity_registry_updated` et `device_registry_updated`. Les entités techniques (`RSSI`, `linkquality`, `update`, `diagnostic`/`config`) sont isolées silencieusement.
 - **Apprentissage contextuel local** : base **SQLite** (pur Go) persistée dans `/data/aura.db` qui propose dans *Accès rapide* les appareils utilisés à l’heure actuelle tout en respectant votre mémoire musculaire (épingler / masquer).
 - **Capsules dynamiques** : barre contextuelle affichant uniquement ce qui compte (lumières allumées + *Tout éteindre*, fenêtres/portes ouvertes, batteries `< 15 %`, appareils en cours de cycle).
@@ -65,7 +65,7 @@
 aura/
 ├── repository.yaml            # Métadonnées du dépôt Home Assistant Supervisor
 ├── README.md                  # Page d’accueil GitHub & bouton d’installation 1 clic
-├── CHARTE_GRAPHIQUE.md        # Charte graphique complète Aura Dashboard 2026
+├── CHARTE_GRAPHIQUE.md        # Charte graphique complète Aura Dashboard
 ├── docs/
 │   ├── banner.jpg             # Bannière hero GitHub
 │   ├── icon.jpg               # Source haute résolution de l’icône

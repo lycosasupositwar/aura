@@ -1,7 +1,7 @@
 name: "Aura Dashboard"
-version: "1.0.1"
+version: "1.0.2"
 slug: "aura_dashboard"
-description: "Dashboard Home Assistant intelligent, auto-découvrant, auto-apprenant, ultra-sécurisé et design 2026 via Ingress (compilation locale sans GHCR)."
+description: "Dashboard Home Assistant intelligent, auto-découvrant, auto-apprenant, ultra-sécurisé et design épuré via Ingress (compilation locale sans GHCR)."
 url: "https://github.com/lycosasupositwar/aura"
 arch:
   - aarch64
@@ -16,7 +16,6 @@ init: false
 # Authentification Zero-Config via Home Assistant Ingress
 ingress: true
 ingress_port: 8099
-ingress_entry: "/"
 panel_icon: "mdi:view-dashboard-variant"
 panel_title: "Aura Dashboard"
 

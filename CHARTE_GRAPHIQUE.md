@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/logo.svg" alt="Aura Dashboard Logo" width="84" />
   <h1>Charte Graphique — Aura Dashboard</h1>
-  <p><em>Identité visuelle officielle · Design System « 2026 » · Dépôt GitHub &amp; Interface Home Assistant</em></p>
+  <p><em>Identité visuelle officielle · Design System Aura · Dépôt GitHub &amp; Interface Home Assistant</em></p>
 </div>
 
 ---
@@ -14,7 +14,7 @@
 |---|---|
 | **Clarté sereine** | Surface épurée, absence de bruit diagnostic, hiérarchie typographique immédiate. |
 | **Lumière vivante** | Fonds ambiants évoluant selon l’heure du jour et halos reflétant la vraie couleur des éclairages. |
-| **Glassmorphism 2026** | Translucidité subtile (`backdrop-blur`), bordures ultra-fines semi-transparentes, ombres diffuses. |
+| **Glassmorphism épuré** | Translucidité subtile (`backdrop-blur`), bordures ultra-fines semi-transparentes, ombres diffuses. |
 | **Confiance invisible** | Code couleur discret pour l’état de sécurité, zéro jargon technique exposé à l’utilisateur. |
 
 ---
@@ -42,7 +42,7 @@
 
 ## 3. Palette Chromatique Officielle
 
-![Palette officielle Aura Dashboard 2026](docs/palette.svg)
+![Palette officielle Aura Dashboard](docs/palette.svg)
 
 ### Couleurs de marque & sémantiques
 
@@ -118,7 +118,7 @@ Utiliser le style `for-the-badge` ou `flat-square` avec la palette officielle :
 ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Add--on-38BDF8?style=for-the-badge&logo=homeassistant&logoColor=white)
 ![Ingress](https://img.shields.io/badge/Auth-Ingress%20Zero--Config-10B981?style=for-the-badge&logo=shield&logoColor=white)
 ![Build Local](https://img.shields.io/badge/Build-Local%20(Sans%20GHCR)-F59E0B?style=for-the-badge&logo=docker&logoColor=white)
-![Stack](https://img.shields.io/badge/Go%20%2B%20React%2018-Style%202026-6366F1?style=for-the-badge)
+![Stack](https://img.shields.io/badge/Go%20%2B%20React%2018-Design%20%C3%89pur%C3%A9-6366F1?style=for-the-badge)
 ```
 
 ### Structure recommandée des visuels du dépôt
