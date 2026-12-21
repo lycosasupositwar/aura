@@ -1,5 +1,30 @@
 # Changelog — Aura Dashboard
 
+## 1.14.0
+- **Suggestions & création d’automatisations natives Home Assistant (`automations.go`, `AutomationsPanel.tsx`, `AutomationModal.tsx`) :**
+  - Détection automatique des habitudes récurrentes (≥ 3 occurrences sur ≥ 2 jours distincts, actions Aura et interrupteurs physiques `external.turn_on` / `external.turn_off`).
+  - Panneau **Automatisations intelligentes** sur l’écran *Aujourd’hui* affichant les suggestions détectées (avec pourcentage de confiance et bouton **Valider & Modifier** / **Ignorer**) et la liste de vos automatisations Aura (badge **Native HA**, interrupteur actif/inactif, bouton **Modifier**).
+  - Éditeur complet avant création **et** modifiable dans le temps : nom, appareil, action (`Allumer / Ouvrir` ou `Éteindre / Fermer`), heure exacte, jours actifs (`Semaine`, `Week-end`, `Tous` ou sélection libre), condition *Uniquement si quelqu’un est à la maison* (`zone.home > 0`), suppression.
+  - Synchronisation native via l’API Core `/api/config/automation/config/<id>` + `automation.reload` (IDs strictement préfixés `aura_`, 100 % validés côté Go et SQL paramétré).
+
+## 1.13.0
+- **Adaptation progressive sur 30 jours & équilibre automatique (`sqlite.go`, `handlers.go`, `useHomeAssistant.ts`) :**
+  - Nouveau calcul `GetLearningStatus` côté Go/SQLite suivant les 3 phases d’apprentissage : **Découverte rapide** (J1–7), **Affinage hebdomadaire** (J8–29) et **Équilibre atteint** (30 jours + ≥ 40 interactions).
+  - Pondération par **récence** (`julianday`) sur une fenêtre glissante de **60 jours** : les actions des 3 derniers jours pèsent ×1,6 (idéal sur une installation neuve ou lors d’un changement d’habitudes), J4–14 ×1,2, J15–30 ×1,0 et > 30 j ×0,6.
+  - Rafraîchissement automatique des scores après chaque action (debounce 1,5 s) et toutes les 10 minutes afin que le dashboard continue de s’ajuster en direct jusqu’à son équilibre.
+- **Auto-sélection contextuelle de la pièce (`RoomExplorer.tsx`) :** ouverture automatique sur votre pièce la plus utilisée à l’heure actuelle.
+- **Suivi visuel du calibrage (`InboxDrawer.tsx` & `App.tsx`) :** pastille discrète *Apprentissage · JX/30* / *Équilibré* à côté de *Commandes rapides*, et jauge détaillée dans **Paramètres & Inbox**.
+
+## 1.12.0
+- **Explorateur de pièces style Apple Home (`RoomExplorer.tsx`) :**
+  - Remplace les grandes cartes de pièces empilées par une barre horizontale de **pastilles de pièces** (défilement fluide `.no-scrollbar`, icône intelligente par pièce, température à 1 décimale et pastille ambre du nombre de lumières allumées).
+  - Un appui sur une pièce filtre directement la **grille d’appareils** en dessous (zéro modale obligatoire), avec un bandeau résumé affichant température, humidité, ouvertures actives, bouton rapide **Lumières (X/Y)** et accès **Détails**.
+  - Les équipements sans pièce attribuée sont regroupés proprement dans la pastille **Autres**.
+- **Regroupement complet des options ConnectLife & électroménager connecté (`appliances.ts`, `ApplianceCard.tsx`, `ApplianceOptionsModal.tsx`) :**
+  - Toutes les sous-entités d’un appareil groupé (prélavage, vapeur, essorage, départ différé, boutons, interrupteurs, sélecteurs et réglages numériques) sont automatiquement masquées des grilles principales et des pièces pour éliminer le désordre.
+  - Ajout d’un bouton **Options (N)** sur `ApplianceCard` ouvrant une modale dédiée qui regroupe proprement le programme principal, les listes déroulantes (`select.select_option`), interrupteurs (`toggle`), réglages numériques `− / +` (`number.set_value`) et boutons (`button.press`).
+  - Backend Go (`client.go`) : transfert sécurisé des attributs `min`, `max` et `step` pour les réglages numériques d’options.
+
 ## 1.11.0
 - **Support ConnectLife & Électroménager connecté (`ApplianceCard.tsx` & `appliances.ts`) :**
   - Détection automatique de **ConnectLife** (Hisense, Gorenje, Asko) ainsi que **Home Connect** (Bosch/Siemens/Neff), **LG ThinQ**, **Miele**, **SmartThings**, **Whirlpool** et **Haier hOn**.

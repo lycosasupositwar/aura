@@ -15,7 +15,7 @@ import {
   sanitizeSafeUrl,
 } from '../utils/security';
 import { extractEnergySummary } from '../utils/energy';
-import { extractSmartAppliances } from '../utils/appliances';
+import type { SmartApplianceSummary } from '../utils/appliances';
 import type { LinkedSensorInfo } from '../utils/entityLinks';
 import { ConsoleCard } from './ConsoleCard';
 import { InternetBoxCard } from './InternetBoxCard';
@@ -26,9 +26,11 @@ interface EcosystemHubProps {
   ecosystem: EcosystemProfile;
   entities: HAEntity[];
   preferences: Record<string, EntityPreference>;
+  appliances: SmartApplianceSummary[];
   linkedMap: Map<string, LinkedSensorInfo>;
   demoMode: boolean;
   onOpenAlarm: (entity: HAEntity) => void;
+  onOpenApplianceOptions: (appliance: SmartApplianceSummary) => void;
   onCallService: (
     domain: string,
     service: string,
@@ -51,9 +53,11 @@ export function EcosystemHub({
   ecosystem,
   entities,
   preferences,
+  appliances,
   linkedMap,
   demoMode,
   onOpenAlarm,
+  onOpenApplianceOptions,
   onCallService,
 }: EcosystemHubProps) {
   const { capabilities, detected_modules } = ecosystem;
@@ -94,7 +98,6 @@ export function EcosystemHub({
     return Array.from(dedup.values());
   })();
   const internetBoxes = extractInternetBoxes(entities);
-  const appliances = extractSmartAppliances(entities, preferences);
 
   const hasCards =
     (capabilities.has_alarm && Boolean(alarmEntity)) ||
@@ -313,6 +316,7 @@ export function EcosystemHub({
               key={app.key}
               appliance={app}
               onCallService={onCallService}
+              onOpenOptions={onOpenApplianceOptions}
             />
           ))}
         </div>

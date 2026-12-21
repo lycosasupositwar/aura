@@ -398,7 +398,14 @@ func (c *Client) handleStateChangedEvent(ctx context.Context, raw json.RawMessag
 	c.mu.Unlock()
 
 	if shouldRecord {
-		if err := c.store.RecordUsage(ctx, ent.EntityID, "external.state_changed", now); err != nil {
+		action := "external.state_changed"
+		switch ev.NewState.State {
+		case "on", "open", "playing", "heat", "cool", "cleaning", "unlocked":
+			action = "external.turn_on"
+		case "off", "closed", "idle", "paused", "standby", "locked":
+			action = "external.turn_off"
+		}
+		if err := c.store.RecordUsage(ctx, ent.EntityID, action, now); err != nil {
 			c.logger.Debug("failed to record passive usage", "entity_id", ent.EntityID, "err", err)
 		}
 	}
@@ -518,6 +525,9 @@ func sanitizeAttributes(in map[string]any) map[string]any {
 		"source":                {},
 		"title":                 {},
 		"options":               {},
+		"min":                   {},
+		"max":                   {},
+		"step":                  {},
 	}
 	out := make(map[string]any)
 	for k, v := range in {

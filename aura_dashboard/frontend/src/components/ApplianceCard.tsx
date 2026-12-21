@@ -5,6 +5,7 @@ import {
   DoorOpen,
   Flame,
   Power,
+  SlidersHorizontal,
   Snowflake,
   Thermometer,
   Utensils,
@@ -24,6 +25,7 @@ interface ApplianceCardProps {
     entityId: string,
     data?: Record<string, unknown>,
   ) => Promise<void>;
+  onOpenOptions?: (appliance: SmartApplianceSummary) => void;
 }
 
 const KIND_ICON: Record<ApplianceKind, LucideIcon> = {
@@ -36,9 +38,15 @@ const KIND_ICON: Record<ApplianceKind, LucideIcon> = {
   generic: WashingMachine,
 };
 
-export function ApplianceCard({ appliance, onCallService }: ApplianceCardProps) {
+export function ApplianceCard({
+  appliance,
+  onCallService,
+  onOpenOptions,
+}: ApplianceCardProps) {
   const Icon = KIND_ICON[appliance.kind];
   const isRunning = appliance.running;
+  const optionCount = appliance.optionEntities.length;
+  const showOptionsBtn = optionCount > 0 && onOpenOptions !== undefined;
 
   const handleControl = () => {
     const ctrl = appliance.controlEntity;
@@ -133,9 +141,9 @@ export function ApplianceCard({ appliance, onCallService }: ApplianceCardProps) 
         </div>
       )}
 
-      {/* Program selector & Power/Start action */}
-      {(appliance.programSelect || appliance.controlEntity) && (
-        <div className="relative flex items-center gap-2">
+      {/* Program selector, Options drawer button & Power/Start action */}
+      {(appliance.programSelect || appliance.controlEntity || showOptionsBtn) && (
+        <div className="relative flex flex-wrap items-center gap-2">
           {appliance.programSelect && (
             <select
               value={appliance.programSelect.current}
@@ -156,6 +164,17 @@ export function ApplianceCard({ appliance, onCallService }: ApplianceCardProps) 
                 </option>
               ))}
             </select>
+          )}
+          {showOptionsBtn && (
+            <button
+              type="button"
+              onClick={() => onOpenOptions?.(appliance)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-900/5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:bg-indigo-500/15 hover:text-indigo-700 active:scale-95 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-indigo-400/20 dark:hover:text-indigo-200"
+              aria-label={`Options ${appliance.name}`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Options ({optionCount})</span>
+            </button>
           )}
           {appliance.controlEntity && (
             <button

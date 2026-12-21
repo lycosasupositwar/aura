@@ -13,12 +13,13 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import type { InboxItem, ThemeMode } from '../schemas/ha';
+import type { InboxItem, LearningStatus, ThemeMode } from '../schemas/ha';
 
 interface InboxDrawerProps {
   open: boolean;
   inbox: InboxItem[];
   quarantinedCount: number;
+  learning: LearningStatus;
   panelPath: string;
   theme: ThemeMode;
   editMode: boolean;
@@ -40,6 +41,7 @@ export function InboxDrawer({
   open,
   inbox,
   quarantinedCount,
+  learning,
   panelPath,
   theme,
   editMode,
@@ -327,11 +329,61 @@ export function InboxDrawer({
                 </div>
               </section>
 
-              {/* Reset learning */}
+              {/* Learning status & reset */}
               <section className="space-y-2.5 border-t border-slate-200/70 pt-5 dark:border-slate-800">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Expérience & Apprentissage
                 </h3>
+                <div className="space-y-2.5 rounded-2xl border border-white/50 bg-white/55 p-4 dark:border-white/10 dark:bg-slate-800/45">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      Calibrage adaptatif
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        learning.equilibrium_reached
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : learning.phase === 'adapting'
+                            ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                            : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                      }`}
+                    >
+                      {learning.equilibrium_reached
+                        ? 'Équilibre atteint'
+                        : learning.phase === 'adapting'
+                          ? 'Affinage hebdomadaire'
+                          : 'Découverte rapide'}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-slate-700/80">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        learning.equilibrium_reached
+                          ? 'bg-emerald-500'
+                          : 'bg-gradient-to-r from-indigo-500 via-cyan-500 to-emerald-400'
+                      }`}
+                      style={{ width: `${Math.max(4, Math.min(100, learning.progress_pct))}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    <span className="tabular-nums">
+                      Jour {Math.min(learning.days_elapsed, learning.target_days)} /{' '}
+                      {learning.target_days}
+                    </span>
+                    <span className="tabular-nums">{learning.progress_pct}%</span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {learning.total_events} interaction{learning.total_events > 1 ? 's' : ''}{' '}
+                    enregistrée{learning.total_events > 1 ? 's' : ''} · {learning.active_days}{' '}
+                    jour{learning.active_days > 1 ? 's' : ''} actif
+                    {learning.active_days > 1 ? 's' : ''}.
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    Aura reste évolutif en permanence (nouveaux appareils, changement de routine)
+                    et vous propose des automatisations natives modifiables basées sur vos
+                    habitudes.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={onReplayIntro}

@@ -15,6 +15,7 @@ export interface SmartApplianceSummary {
   name: string;
   brand: string;
   kind: ApplianceKind;
+  areaId: string;
   running: boolean;
   stateLabel: string;
   remainingTime?: string;
@@ -32,6 +33,8 @@ export interface SmartApplianceSummary {
     domain: 'switch' | 'button' | 'input_boolean';
     state: string;
   };
+  memberEntityIds: string[];
+  optionEntities: HAEntity[];
 }
 
 const BRAND_MATCHERS: Array<{ label: string; re: RegExp }> = [
@@ -59,6 +62,18 @@ const DONE_STATE_RE = /(finish|finished|done|complete|termine|termin[eé]|end)/i
 const REMAINING_RE = /(remaining|restant|time_left|temps_restant|duration|fin_dans|finish_time|end_time)/i;
 const STATUS_RE = /(status|state|etat|phase|cycle|operation|current_state|machine_state|mode)/i;
 const PROGRAM_RE = /(program|programme|course|cycle_select|active_program)/i;
+const POWER_CONTROL_RE = /(power|alimentation|marche|start|pause|play|on_off|interrupteur)/i;
+const OPTION_SUB_RE =
+  /(prewash|pr[eé]lavage|steam|vapeur|rinse|rin[cç]age|spin|essorage|delay|diff[eé]r[eé]|crease|froiss|beep|son|sound|mute|child|lock|temp|soak|trempage|extra|intensive|eco|turbo|quick|hygiene|drum|tambour|dosage|auto_dose|water|eau|dry|s[eé]chage)/i;
+
+const OPTION_DOMAIN_PRIORITY: Record<string, number> = {
+  select: 0,
+  input_select: 0,
+  number: 1,
+  switch: 2,
+  input_boolean: 2,
+  button: 3,
+};
 
 function detectBrand(text: string): string | null {
   for (const b of BRAND_MATCHERS) {
@@ -169,8 +184,13 @@ export function extractSmartAppliances(
     let doorOpen: boolean | undefined;
     let programSelect: SmartApplianceSummary['programSelect'];
     let controlEntity: SmartApplianceSummary['controlEntity'];
+    let fallbackControlEntity: SmartApplianceSummary['controlEntity'];
+    let areaId = '';
 
     for (const e of list) {
+      if (!areaId && e.area_id) {
+        areaId = e.area_id;
+      }
       const hay = `${e.entity_id} ${e.friendly_name}`.toLowerCase();
       const dc = (e.device_class ?? '').toLowerCase();
 
@@ -204,7 +224,7 @@ export function extractSmartAppliances(
       } else if (
         (e.domain === 'select' || e.domain === 'input_select') &&
         !programSelect &&
-        (PROGRAM_RE.test(hay) || Array.isArray(e.attributes.options))
+        PROGRAM_RE.test(hay)
       ) {
         const rawOpts = Array.isArray(e.attributes.options) ? e.attributes.options : [];
         const options = rawOpts.filter((o): o is string => typeof o === 'string');
@@ -216,25 +236,81 @@ export function extractSmartAppliances(
             options,
           };
         }
-      } else if (
-        (e.domain === 'switch' || e.domain === 'button' || e.domain === 'input_boolean') &&
-        !controlEntity
-      ) {
-        controlEntity = {
-          entityId: e.entity_id,
-          domain: e.domain,
-          state: e.state,
-        };
-        if (!foundStatus && e.domain !== 'button') {
-          if (e.state === 'on') {
-            running = true;
-            stateLabel = 'En marche';
-          } else {
-            stateLabel = 'Arrêt';
+      } else if (e.domain === 'switch' || e.domain === 'button' || e.domain === 'input_boolean') {
+        const isPowerCtrl = POWER_CONTROL_RE.test(hay) && !OPTION_SUB_RE.test(hay);
+        const isSubOption = OPTION_SUB_RE.test(hay);
+        if (isPowerCtrl && !controlEntity) {
+          controlEntity = {
+            entityId: e.entity_id,
+            domain: e.domain,
+            state: e.state,
+          };
+          if (!foundStatus && e.domain !== 'button') {
+            if (e.state === 'on') {
+              running = true;
+              stateLabel = 'En marche';
+            } else {
+              stateLabel = 'Arrêt';
+            }
           }
+        } else if (!isSubOption && !fallbackControlEntity) {
+          fallbackControlEntity = {
+            entityId: e.entity_id,
+            domain: e.domain,
+            state: e.state,
+          };
         }
       }
     }
+
+    if (!controlEntity && fallbackControlEntity) {
+      controlEntity = fallbackControlEntity;
+      if (!foundStatus && controlEntity.domain !== 'button') {
+        if (controlEntity.state === 'on') {
+          running = true;
+          stateLabel = 'En marche';
+        } else {
+          stateLabel = 'Arrêt';
+        }
+      }
+    }
+
+    if (!programSelect) {
+      const firstSelect = list.find((e) => {
+        if (e.domain !== 'select' && e.domain !== 'input_select') return false;
+        const rawOpts = Array.isArray(e.attributes.options) ? e.attributes.options : [];
+        return rawOpts.some((o) => typeof o === 'string');
+      });
+      if (firstSelect && (firstSelect.domain === 'select' || firstSelect.domain === 'input_select')) {
+        const rawOpts = Array.isArray(firstSelect.attributes.options)
+          ? firstSelect.attributes.options
+          : [];
+        const options = rawOpts.filter((o): o is string => typeof o === 'string');
+        if (options.length > 0) {
+          programSelect = {
+            entityId: firstSelect.entity_id,
+            domain: firstSelect.domain,
+            current: firstSelect.state,
+            options,
+          };
+        }
+      }
+    }
+
+    const memberEntityIds = list.map((e) => e.entity_id);
+    const optionEntities = list
+      .filter((e) => {
+        if (!(e.domain in OPTION_DOMAIN_PRIORITY)) return false;
+        if (programSelect && e.entity_id === programSelect.entityId) return false;
+        if (controlEntity && e.entity_id === controlEntity.entityId) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const pa = OPTION_DOMAIN_PRIORITY[a.domain] ?? 9;
+        const pb = OPTION_DOMAIN_PRIORITY[b.domain] ?? 9;
+        if (pa !== pb) return pa - pb;
+        return a.friendly_name.localeCompare(b.friendly_name, 'fr');
+      });
 
     const name = kindMatch?.fallback ?? cleanDisplayName(list[0]?.friendly_name ?? 'Appareil');
 
@@ -243,6 +319,7 @@ export function extractSmartAppliances(
       name,
       brand,
       kind,
+      areaId,
       running,
       stateLabel,
       remainingTime,
@@ -251,8 +328,26 @@ export function extractSmartAppliances(
       doorOpen,
       programSelect,
       controlEntity,
+      memberEntityIds,
+      optionEntities,
     });
   }
 
   return summaries;
+}
+
+/**
+ * Returns a Set of every entity_id belonging to a grouped smart appliance so
+ * main grids and room views can hide duplicate sub-entities cleanly.
+ */
+export function getGroupedApplianceEntityIds(
+  appliances: SmartApplianceSummary[],
+): Set<string> {
+  const ids = new Set<string>();
+  for (const app of appliances) {
+    for (const id of app.memberEntityIds) {
+      ids.add(id);
+    }
+  }
+  return ids;
 }

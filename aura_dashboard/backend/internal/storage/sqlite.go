@@ -3,10 +3,13 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -30,6 +33,42 @@ type ContextualScore struct {
 	EntityID string  `json:"entity_id"`
 	Score    float64 `json:"score"`
 	Uses     int     `json:"uses"`
+}
+
+type LearningStatus struct {
+	FirstEventAt       string `json:"first_event_at"`
+	DaysElapsed        int    `json:"days_elapsed"`
+	TargetDays         int    `json:"target_days"`
+	ActiveDays         int    `json:"active_days"`
+	TotalEvents        int    `json:"total_events"`
+	ProgressPct        int    `json:"progress_pct"`
+	Phase              string `json:"phase"` // "discovery" | "adapting" | "stabilized"
+	EquilibriumReached bool   `json:"equilibrium_reached"`
+}
+
+type AuraAutomation struct {
+	ID          string   `json:"id"`
+	Alias       string   `json:"alias"`
+	EntityID    string   `json:"entity_id"`
+	ActionType  string   `json:"action_type"` // "turn_on" | "turn_off"
+	TriggerTime string   `json:"trigger_time"` // "HH:MM"
+	Weekdays    []string `json:"weekdays"`
+	OnlyIfHome  bool     `json:"only_if_home"`
+	Enabled     bool     `json:"enabled"`
+	SourceKey   string   `json:"source_key,omitempty"`
+	SyncedToHA  bool     `json:"synced_to_ha"`
+	CreatedAt   string   `json:"created_at"`
+	UpdatedAt   string   `json:"updated_at"`
+}
+
+type AutomationSuggestion struct {
+	SuggestionKey string   `json:"suggestion_key"`
+	EntityID      string   `json:"entity_id"`
+	ActionType    string   `json:"action_type"` // "turn_on" | "turn_off"
+	TriggerTime   string   `json:"trigger_time"`
+	Weekdays      []string `json:"weekdays"`
+	Occurrences   int      `json:"occurrences"`
+	Confidence    int      `json:"confidence"`
 }
 
 type InboxItem struct {
@@ -116,6 +155,24 @@ func (s *Store) migrate(ctx context.Context) error {
 			detected_at     TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_inbox_status ON inbox_entities(status);`,
+		`CREATE TABLE IF NOT EXISTS aura_automations (
+			id           TEXT PRIMARY KEY,
+			alias        TEXT NOT NULL,
+			entity_id    TEXT NOT NULL,
+			action_type  TEXT NOT NULL,
+			trigger_time TEXT NOT NULL,
+			weekdays     TEXT NOT NULL,
+			only_if_home INTEGER NOT NULL DEFAULT 0,
+			enabled      INTEGER NOT NULL DEFAULT 1,
+			source_key   TEXT NOT NULL DEFAULT '',
+			synced_to_ha INTEGER NOT NULL DEFAULT 0,
+			created_at   TEXT NOT NULL,
+			updated_at   TEXT NOT NULL
+		);`,
+		`CREATE TABLE IF NOT EXISTS dismissed_suggestions (
+			suggestion_key TEXT PRIMARY KEY,
+			dismissed_at   TEXT NOT NULL
+		);`,
 	}
 
 	for _, stmt := range stmts {
@@ -253,8 +310,8 @@ func (s *Store) RecordUsage(ctx context.Context, entityID, action string, at tim
 	return err
 }
 
-// GetContextualScores computes contextual relevance around the current hour (±1h circular)
-// and day of week, weighting recent events higher and excluding hidden entities.
+// GetContextualScores computes contextual relevance around the current hour (±1h circular),
+// day of week, and recency decay over a rolling 60-day window, excluding hidden entities.
 func (s *Store) GetContextualScores(ctx context.Context, now time.Time, limit int) ([]ContextualScore, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 12
@@ -264,7 +321,8 @@ func (s *Store) GetContextualScores(ctx context.Context, now time.Time, limit in
 	prevHour := (curHour + 23) % 24
 	nextHour := (curHour + 1) % 24
 	dow := int(now.Weekday())
-	cutoff := now.AddDate(0, 0, -45).UTC().Format(time.RFC3339)
+	nowUTC := now.UTC().Format(time.RFC3339)
+	cutoff := now.AddDate(0, 0, -60).UTC().Format(time.RFC3339)
 
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT
@@ -276,6 +334,12 @@ func (s *Store) GetContextualScores(ctx context.Context, now time.Time, limit in
 					ELSE 0.35
 				END
 				* CASE WHEN u.day_of_week = ? THEN 1.4 ELSE 1.0 END
+				* CASE
+					WHEN (julianday(?) - julianday(u.created_at)) <= 3.0 THEN 1.6
+					WHEN (julianday(?) - julianday(u.created_at)) <= 14.0 THEN 1.2
+					WHEN (julianday(?) - julianday(u.created_at)) <= 30.0 THEN 1.0
+					ELSE 0.6
+				END
 			) AS score,
 			COUNT(*) AS uses
 		 FROM usage_events u
@@ -285,7 +349,7 @@ func (s *Store) GetContextualScores(ctx context.Context, now time.Time, limit in
 		 GROUP BY u.entity_id
 		 ORDER BY score DESC, uses DESC
 		 LIMIT ?`,
-		curHour, prevHour, nextHour, dow, cutoff, limit,
+		curHour, prevHour, nextHour, dow, nowUTC, nowUTC, nowUTC, cutoff, limit,
 	)
 	if err != nil {
 		return nil, err
@@ -301,6 +365,64 @@ func (s *Store) GetContextualScores(ctx context.Context, now time.Time, limit in
 		scores = append(scores, cs)
 	}
 	return scores, rows.Err()
+}
+
+// GetLearningStatus calculates the 30-day progressive calibration state from usage_events.
+func (s *Store) GetLearningStatus(ctx context.Context, now time.Time) (LearningStatus, error) {
+	status := LearningStatus{
+		TargetDays: 30,
+		Phase:      "discovery",
+	}
+
+	var firstEventAt string
+	var totalEvents, activeDays int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE(MIN(created_at), ''), COUNT(*), COUNT(DISTINCT substr(created_at, 1, 10))
+		 FROM usage_events`,
+	).Scan(&firstEventAt, &totalEvents, &activeDays)
+	if err != nil {
+		return status, err
+	}
+
+	status.FirstEventAt = firstEventAt
+	status.TotalEvents = totalEvents
+	status.ActiveDays = activeDays
+
+	if totalEvents == 0 || firstEventAt == "" {
+		return status, nil
+	}
+
+	daysElapsed := 1
+	if firstTime, perr := time.Parse(time.RFC3339, firstEventAt); perr == nil {
+		diff := int(now.UTC().Sub(firstTime.UTC()).Hours()/24) + 1
+		if diff > 1 {
+			daysElapsed = diff
+		}
+	}
+	status.DaysElapsed = daysElapsed
+
+	timeRatio := math.Min(1.0, float64(daysElapsed)/30.0)
+	dataRatio := math.Min(1.0, float64(totalEvents)/120.0)
+	progressPct := int(math.Round((timeRatio*0.7 + dataRatio*0.3) * 100))
+	if progressPct < 0 {
+		progressPct = 0
+	} else if progressPct > 100 {
+		progressPct = 100
+	}
+
+	status.EquilibriumReached = daysElapsed >= 30 && totalEvents >= 40
+	if status.EquilibriumReached {
+		status.ProgressPct = 100
+		status.Phase = "stabilized"
+	} else {
+		status.ProgressPct = progressPct
+		if daysElapsed <= 7 || totalEvents < 20 {
+			status.Phase = "discovery"
+		} else {
+			status.Phase = "adapting"
+		}
+	}
+	return status, nil
 }
 
 func (s *Store) ResetUsage(ctx context.Context) error {
@@ -387,4 +509,243 @@ func (s *Store) GetQuarantinedCount(ctx context.Context) (int, error) {
 		"quarantined",
 	).Scan(&count)
 	return count, err
+}
+
+func (s *Store) ListAuraAutomations(ctx context.Context) ([]AuraAutomation, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, alias, entity_id, action_type, trigger_time, weekdays,
+		        only_if_home, enabled, source_key, synced_to_ha, created_at, updated_at
+		 FROM aura_automations
+		 ORDER BY trigger_time ASC, alias ASC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	list := make([]AuraAutomation, 0)
+	for rows.Next() {
+		var a AuraAutomation
+		var weekdaysJSON string
+		var onlyIfHome, enabled, synced int
+		if err := rows.Scan(
+			&a.ID, &a.Alias, &a.EntityID, &a.ActionType, &a.TriggerTime, &weekdaysJSON,
+			&onlyIfHome, &enabled, &a.SourceKey, &synced, &a.CreatedAt, &a.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		a.OnlyIfHome = onlyIfHome != 0
+		a.Enabled = enabled != 0
+		a.SyncedToHA = synced != 0
+		if err := json.Unmarshal([]byte(weekdaysJSON), &a.Weekdays); err != nil || len(a.Weekdays) == 0 {
+			a.Weekdays = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+		}
+		list = append(list, a)
+	}
+	return list, rows.Err()
+}
+
+func (s *Store) UpsertAuraAutomation(ctx context.Context, auto AuraAutomation) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if auto.CreatedAt == "" {
+		auto.CreatedAt = now
+	}
+	auto.UpdatedAt = now
+
+	wdBytes, err := json.Marshal(auto.Weekdays)
+	if err != nil {
+		return err
+	}
+	oVal, eVal, sVal := 0, 0, 0
+	if auto.OnlyIfHome {
+		oVal = 1
+	}
+	if auto.Enabled {
+		eVal = 1
+	}
+	if auto.SyncedToHA {
+		sVal = 1
+	}
+
+	_, err = s.db.ExecContext(ctx,
+		`INSERT INTO aura_automations
+			(id, alias, entity_id, action_type, trigger_time, weekdays, only_if_home, enabled, source_key, synced_to_ha, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(id) DO UPDATE SET
+			alias = excluded.alias,
+			entity_id = excluded.entity_id,
+			action_type = excluded.action_type,
+			trigger_time = excluded.trigger_time,
+			weekdays = excluded.weekdays,
+			only_if_home = excluded.only_if_home,
+			enabled = excluded.enabled,
+			source_key = CASE WHEN excluded.source_key != '' THEN excluded.source_key ELSE aura_automations.source_key END,
+			synced_to_ha = excluded.synced_to_ha,
+			updated_at = excluded.updated_at`,
+		auto.ID, auto.Alias, auto.EntityID, auto.ActionType, auto.TriggerTime,
+		string(wdBytes), oVal, eVal, auto.SourceKey, sVal, auto.CreatedAt, auto.UpdatedAt,
+	)
+	return err
+}
+
+func (s *Store) DeleteAuraAutomation(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM aura_automations WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) DismissSuggestion(ctx context.Context, key string) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO dismissed_suggestions (suggestion_key, dismissed_at)
+		 VALUES (?, ?)
+		 ON CONFLICT(suggestion_key) DO UPDATE SET dismissed_at = excluded.dismissed_at`,
+		key, now,
+	)
+	return err
+}
+
+var sqlWeekdayToHA = map[string]string{
+	"0": "sun",
+	"1": "mon",
+	"2": "tue",
+	"3": "wed",
+	"4": "thu",
+	"5": "fri",
+	"6": "sat",
+}
+
+var orderedHAWeekdays = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+
+// GetAutomationSuggestions mines recurring entity/action/hour routines over the last 45 days.
+func (s *Store) GetAutomationSuggestions(ctx context.Context, now time.Time, limit int) ([]AutomationSuggestion, error) {
+	if limit <= 0 || limit > 20 {
+		limit = 6
+	}
+
+	cutoff := now.AddDate(0, 0, -45).UTC().Format(time.RFC3339)
+
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT
+			u.entity_id,
+			CASE
+				WHEN u.action LIKE '%.turn_off' OR u.action LIKE '%.close_cover' OR u.action LIKE '%.lock' THEN 'turn_off'
+				ELSE 'turn_on'
+			END AS norm_action,
+			u.hour_of_day,
+			COUNT(*) AS occ,
+			AVG(CAST(strftime('%M', u.created_at) AS INTEGER)) AS avg_min,
+			GROUP_CONCAT(DISTINCT u.day_of_week) AS dows
+		 FROM usage_events u
+		 LEFT JOIN entity_preferences p ON p.entity_id = u.entity_id
+		 WHERE u.created_at >= ?
+		   AND COALESCE(p.hidden, 0) = 0
+		   AND (
+				u.entity_id LIKE 'light.%' OR
+				u.entity_id LIKE 'switch.%' OR
+				u.entity_id LIKE 'input_boolean.%' OR
+				u.entity_id LIKE 'fan.%' OR
+				u.entity_id LIKE 'cover.%' OR
+				u.entity_id LIKE 'climate.%' OR
+				u.entity_id LIKE 'media_player.%' OR
+				u.entity_id LIKE 'lock.%' OR
+				u.entity_id LIKE 'vacuum.%'
+		   )
+		 GROUP BY u.entity_id, norm_action, u.hour_of_day
+		 HAVING COUNT(*) >= 3 AND COUNT(DISTINCT substr(u.created_at, 1, 10)) >= 2
+		 ORDER BY occ DESC
+		 LIMIT ?`,
+		cutoff, limit*2,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	dismissed := make(map[string]struct{})
+	dRows, err := s.db.QueryContext(ctx, `SELECT suggestion_key FROM dismissed_suggestions`)
+	if err == nil {
+		for dRows.Next() {
+			var k string
+			if scanErr := dRows.Scan(&k); scanErr == nil {
+				dismissed[k] = struct{}{}
+			}
+		}
+		_ = dRows.Close()
+	}
+
+	existingSources := make(map[string]struct{})
+	aRows, err := s.db.QueryContext(ctx, `SELECT source_key FROM aura_automations WHERE source_key != ''`)
+	if err == nil {
+		for aRows.Next() {
+			var k string
+			if scanErr := aRows.Scan(&k); scanErr == nil {
+				existingSources[k] = struct{}{}
+			}
+		}
+		_ = aRows.Close()
+	}
+
+	suggestions := make([]AutomationSuggestion, 0)
+	for rows.Next() {
+		var entityID, actionType, dowsRaw string
+		var hourOfDay, occ int
+		var avgMin float64
+		if err := rows.Scan(&entityID, &actionType, &hourOfDay, &occ, &avgMin, &dowsRaw); err != nil {
+			return nil, err
+		}
+
+		key := fmt.Sprintf("%s|%s|%02d", entityID, actionType, hourOfDay)
+		if _, skip := dismissed[key]; skip {
+			continue
+		}
+		if _, skip := existingSources[key]; skip {
+			continue
+		}
+
+		roundedMin := int(math.Round(avgMin/5.0)) * 5
+		if roundedMin >= 60 {
+			roundedMin = 55
+		} else if roundedMin < 0 {
+			roundedMin = 0
+		}
+
+		present := make(map[string]struct{})
+		for _, tok := range strings.Split(dowsRaw, ",") {
+			if haDay, ok := sqlWeekdayToHA[strings.TrimSpace(tok)]; ok {
+				present[haDay] = struct{}{}
+			}
+		}
+		weekdays := make([]string, 0, 7)
+		if len(present) >= 5 {
+			weekdays = append(weekdays, orderedHAWeekdays...)
+		} else {
+			for _, d := range orderedHAWeekdays {
+				if _, ok := present[d]; ok {
+					weekdays = append(weekdays, d)
+				}
+			}
+		}
+		if len(weekdays) == 0 {
+			weekdays = append(weekdays, orderedHAWeekdays...)
+		}
+
+		confidence := 45 + occ*8
+		if confidence > 99 {
+			confidence = 99
+		}
+
+		suggestions = append(suggestions, AutomationSuggestion{
+			SuggestionKey: key,
+			EntityID:      entityID,
+			ActionType:    actionType,
+			TriggerTime:   fmt.Sprintf("%02d:%02d", hourOfDay, roundedMin),
+			Weekdays:      weekdays,
+			Occurrences:   occ,
+			Confidence:    confidence,
+		})
+		if len(suggestions) >= limit {
+			break
+		}
+	}
+	return suggestions, rows.Err()
 }

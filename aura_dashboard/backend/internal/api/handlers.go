@@ -2,9 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"aura-dashboard/internal/ha"
@@ -51,6 +53,11 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, demoMode bool) {
 	mux.Handle("POST /api/usage/reset", guard(http.HandlerFunc(h.handleResetUsage)))
 	mux.Handle("GET /api/inbox", guard(http.HandlerFunc(h.handleGetInbox)))
 	mux.Handle("POST /api/inbox/{action}", guard(http.HandlerFunc(h.handleInboxAction)))
+	mux.Handle("GET /api/automations", guard(http.HandlerFunc(h.handleGetAutomations)))
+	mux.Handle("POST /api/automations", guard(http.HandlerFunc(h.handleCreateAutomation)))
+	mux.Handle("PUT /api/automations/{id}", guard(http.HandlerFunc(h.handleUpdateAutomation)))
+	mux.Handle("DELETE /api/automations/{id}", guard(http.HandlerFunc(h.handleDeleteAutomation)))
+	mux.Handle("POST /api/automations/dismiss", guard(http.HandlerFunc(h.handleDismissSuggestion)))
 	mux.Handle("GET /api/camera/{entity_id}", guard(http.HandlerFunc(h.handleCameraProxy)))
 	mux.Handle("GET /api/ws", guard(http.HandlerFunc(h.handleWS)))
 }
@@ -78,11 +85,17 @@ func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
 		return
 	}
-	scores, err := h.store.GetContextualScores(ctx, time.Now(), 12)
+	now := time.Now()
+	scores, err := h.store.GetContextualScores(ctx, now, 12)
 	if err != nil {
 		h.logger.Error("get scores failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
 		return
+	}
+	learning, err := h.store.GetLearningStatus(ctx, now)
+	if err != nil {
+		h.logger.Warn("get learning status failed", "err", err)
+		learning = storage.LearningStatus{TargetDays: 30, Phase: "discovery"}
 	}
 	inbox, err := h.store.GetPendingInbox(ctx)
 	if err != nil {
@@ -93,6 +106,16 @@ func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	quarantined, err := h.store.GetQuarantinedCount(ctx)
 	if err != nil {
 		quarantined = 0
+	}
+	suggestions, err := h.store.GetAutomationSuggestions(ctx, now, 6)
+	if err != nil {
+		h.logger.Warn("get automation suggestions failed", "err", err)
+		suggestions = make([]storage.AutomationSuggestion, 0)
+	}
+	automations, err := h.store.ListAuraAutomations(ctx)
+	if err != nil {
+		h.logger.Warn("list automations failed", "err", err)
+		automations = make([]storage.AuraAutomation, 0)
 	}
 
 	theme := settings["theme"]
@@ -107,8 +130,11 @@ func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		"entities":          h.haClient.GetEntities(),
 		"preferences":       prefs,
 		"theme":             theme,
-		"scores":            scores,
-		"inbox":             inbox,
+		"scores":                 scores,
+		"learning":               learning,
+		"automation_suggestions": suggestions,
+		"automations":            automations,
+		"inbox":                  inbox,
 		"quarantined_count": quarantined,
 		"ecosystem":         h.haClient.BuildEcosystemProfile(),
 		"panel_path":        h.haClient.GetPanelPath(),
@@ -252,12 +278,21 @@ func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request
 }
 
 func (h *Handler) handleGetScores(w http.ResponseWriter, r *http.Request) {
-	scores, err := h.store.GetContextualScores(r.Context(), time.Now(), 12)
+	ctx := r.Context()
+	now := time.Now()
+	scores, err := h.store.GetContextualScores(ctx, now, 12)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"scores": scores})
+	learning, err := h.store.GetLearningStatus(ctx, now)
+	if err != nil {
+		learning = storage.LearningStatus{TargetDays: 30, Phase: "discovery"}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"scores":   scores,
+		"learning": learning,
+	})
 }
 
 func (h *Handler) handleResetUsage(w http.ResponseWriter, r *http.Request) {
@@ -346,6 +381,191 @@ func (h *Handler) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.haClient.RegisterWS(conn)
+}
+
+type automationRequest struct {
+	ID          string   `json:"id"`
+	Alias       string   `json:"alias"`
+	EntityID    string   `json:"entity_id"`
+	ActionType  string   `json:"action_type"`
+	TriggerTime string   `json:"trigger_time"`
+	Weekdays    []string `json:"weekdays"`
+	OnlyIfHome  bool     `json:"only_if_home"`
+	Enabled     bool     `json:"enabled"`
+	SourceKey   string   `json:"source_key"`
+}
+
+func makeAuraAutomationID(entityID string) string {
+	sanitized := strings.ReplaceAll(strings.ToLower(entityID), ".", "_")
+	if len(sanitized) > 28 {
+		sanitized = sanitized[:28]
+	}
+	return fmt.Sprintf("aura_%s_%d", sanitized, time.Now().Unix())
+}
+
+func (h *Handler) handleGetAutomations(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	suggestions, err := h.store.GetAutomationSuggestions(ctx, time.Now(), 6)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	automations, err := h.store.ListAuraAutomations(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"automation_suggestions": suggestions,
+		"automations":            automations,
+	})
+}
+
+func (h *Handler) handleCreateAutomation(w http.ResponseWriter, r *http.Request) {
+	body, err := readLimitedJSON(w, r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	var req automationRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
+		return
+	}
+
+	req.Alias = strings.TrimSpace(req.Alias)
+	if req.ID == "" {
+		req.ID = makeAuraAutomationID(req.EntityID)
+	}
+	if err := security.ValidateAuraAutomationID(req.ID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := security.ValidateAuraAutomationInput(req.Alias, req.EntityID, req.ActionType, req.TriggerTime, req.Weekdays); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if req.SourceKey != "" {
+		if err := security.ValidateSuggestionKey(req.SourceKey); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+
+	auto := storage.AuraAutomation{
+		ID:          req.ID,
+		Alias:       req.Alias,
+		EntityID:    req.EntityID,
+		ActionType:  req.ActionType,
+		TriggerTime: req.TriggerTime,
+		Weekdays:    req.Weekdays,
+		OnlyIfHome:  req.OnlyIfHome,
+		Enabled:     req.Enabled,
+		SourceKey:   req.SourceKey,
+		SyncedToHA:  h.haClient.IsDemoMode(),
+	}
+
+	if err := h.haClient.SyncAutomationToHA(r.Context(), auto); err != nil {
+		h.logger.Warn("ha automation sync failed", "id", auto.ID, "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed to sync automation with Home Assistant"})
+		return
+	}
+	auto.SyncedToHA = true
+
+	if err := h.store.UpsertAuraAutomation(r.Context(), auto); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "automation": auto})
+}
+
+func (h *Handler) handleUpdateAutomation(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := security.ValidateAuraAutomationID(id); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	body, err := readLimitedJSON(w, r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	var req automationRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
+		return
+	}
+
+	req.Alias = strings.TrimSpace(req.Alias)
+	if err := security.ValidateAuraAutomationInput(req.Alias, req.EntityID, req.ActionType, req.TriggerTime, req.Weekdays); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	auto := storage.AuraAutomation{
+		ID:          id,
+		Alias:       req.Alias,
+		EntityID:    req.EntityID,
+		ActionType:  req.ActionType,
+		TriggerTime: req.TriggerTime,
+		Weekdays:    req.Weekdays,
+		OnlyIfHome:  req.OnlyIfHome,
+		Enabled:     req.Enabled,
+		SourceKey:   req.SourceKey,
+		SyncedToHA:  true,
+	}
+
+	if err := h.haClient.SyncAutomationToHA(r.Context(), auto); err != nil {
+		h.logger.Warn("ha automation update sync failed", "id", auto.ID, "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed to update automation in Home Assistant"})
+		return
+	}
+
+	if err := h.store.UpsertAuraAutomation(r.Context(), auto); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "automation": auto})
+}
+
+func (h *Handler) handleDeleteAutomation(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := security.ValidateAuraAutomationID(id); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := h.haClient.DeleteAutomationFromHA(r.Context(), id); err != nil {
+		h.logger.Warn("ha automation delete failed", "id", id, "err", err)
+	}
+	if err := h.store.DeleteAuraAutomation(r.Context(), id); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) handleDismissSuggestion(w http.ResponseWriter, r *http.Request) {
+	body, err := readLimitedJSON(w, r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	var req struct {
+		SuggestionKey string `json:"suggestion_key"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
+		return
+	}
+	if err := security.ValidateSuggestionKey(req.SuggestionKey); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := h.store.DismissSuggestion(r.Context(), req.SuggestionKey); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func readLimitedJSON(w http.ResponseWriter, r *http.Request) ([]byte, error) {

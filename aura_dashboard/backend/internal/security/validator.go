@@ -11,9 +11,21 @@ var (
 	entityIDRegex   = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
 	areaIDRegex     = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 	serviceRegex    = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
-	alarmCodeRegex  = regexp.MustCompile(`^[a-zA-Z0-9]{1,16}$`)
-	safeIngressPath = regexp.MustCompile(`^/(?:[a-zA-Z0-9._\-/])*$`)
+	alarmCodeRegex        = regexp.MustCompile(`^[a-zA-Z0-9]{1,16}$`)
+	safeIngressPath       = regexp.MustCompile(`^/(?:[a-zA-Z0-9._\-/])*$`)
+	auraAutomationIDRegex = regexp.MustCompile(`^aura_[a-z0-9_]{4,48}$`)
+	triggerTimeRegex      = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	suggestionKeyRegex    = regexp.MustCompile(`^[a-z0-9_.|:-]{1,160}$`)
 )
+
+var validWeekdays = map[string]struct{}{
+	"mon": {}, "tue": {}, "wed": {}, "thu": {}, "fri": {}, "sat": {}, "sun": {},
+}
+
+var automationTargetDomains = map[string]struct{}{
+	"light": {}, "switch": {}, "input_boolean": {}, "fan": {},
+	"cover": {}, "climate": {}, "media_player": {}, "lock": {}, "vacuum": {},
+}
 
 // AllowedServices restricts service calls strictly to legitimate user control domains.
 var AllowedServices = map[string]map[string]struct{}{
@@ -360,4 +372,59 @@ func IsValidCustomType(t string) bool {
 	default:
 		return false
 	}
+}
+
+// ValidateAuraAutomationID ensures automation IDs stay strictly scoped to Aura-managed entries.
+func ValidateAuraAutomationID(id string) error {
+	if !auraAutomationIDRegex.MatchString(id) {
+		return errors.New("invalid automation id")
+	}
+	return nil
+}
+
+// ValidateSuggestionKey validates a dismissal key for learned routine suggestions.
+func ValidateSuggestionKey(key string) error {
+	if !suggestionKeyRegex.MatchString(key) {
+		return errors.New("invalid suggestion key")
+	}
+	return nil
+}
+
+// ValidateAuraAutomationInput strictly checks alias, entity, action, time, and weekdays
+// before saving or syncing a native Home Assistant automation.
+func ValidateAuraAutomationInput(alias, entityID, actionType, triggerTime string, weekdays []string) error {
+	trimmedAlias := strings.TrimSpace(alias)
+	if len(trimmedAlias) < 2 || len(trimmedAlias) > 80 {
+		return errors.New("alias must be between 2 and 80 characters")
+	}
+	if err := ValidateEntityID(entityID); err != nil {
+		return err
+	}
+	parts := strings.SplitN(entityID, ".", 2)
+	if len(parts) != 2 {
+		return errors.New("invalid entity_id format")
+	}
+	if _, ok := automationTargetDomains[parts[0]]; !ok {
+		return fmt.Errorf("domain %q is not supported for automations", parts[0])
+	}
+	if actionType != "turn_on" && actionType != "turn_off" {
+		return errors.New("invalid action_type")
+	}
+	if !triggerTimeRegex.MatchString(triggerTime) {
+		return errors.New("invalid trigger_time format (expected HH:MM)")
+	}
+	if len(weekdays) == 0 || len(weekdays) > 7 {
+		return errors.New("weekdays must contain between 1 and 7 days")
+	}
+	seen := make(map[string]struct{}, len(weekdays))
+	for _, day := range weekdays {
+		if _, ok := validWeekdays[day]; !ok {
+			return fmt.Errorf("invalid weekday %q", day)
+		}
+		if _, dup := seen[day]; dup {
+			return fmt.Errorf("duplicate weekday %q", day)
+		}
+		seen[day] = struct{}{}
+	}
+	return nil
 }

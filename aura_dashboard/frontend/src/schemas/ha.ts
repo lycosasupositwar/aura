@@ -90,6 +90,86 @@ export const ContextualScoreSchema = z.object({
 });
 export type ContextualScore = z.infer<typeof ContextualScoreSchema>;
 
+export const LearningPhaseSchema = z.enum(['discovery', 'adapting', 'stabilized']);
+
+export const LearningStatusSchema = z.object({
+  first_event_at: z.string().default(''),
+  days_elapsed: z.number().int().nonnegative().default(0),
+  target_days: z.number().int().positive().default(30),
+  active_days: z.number().int().nonnegative().default(0),
+  total_events: z.number().int().nonnegative().default(0),
+  progress_pct: z.number().int().min(0).max(100).default(0),
+  phase: LearningPhaseSchema.default('discovery'),
+  equilibrium_reached: z.boolean().default(false),
+});
+export type LearningStatus = z.infer<typeof LearningStatusSchema>;
+
+export const EMPTY_LEARNING_STATUS: LearningStatus = {
+  first_event_at: '',
+  days_elapsed: 0,
+  target_days: 30,
+  active_days: 0,
+  total_events: 0,
+  progress_pct: 0,
+  phase: 'discovery',
+  equilibrium_reached: false,
+};
+
+export const ScoresResponseSchema = z.object({
+  scores: z.array(ContextualScoreSchema),
+  learning: LearningStatusSchema.optional(),
+});
+
+export const WeekdaySchema = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+export type Weekday = z.infer<typeof WeekdaySchema>;
+
+export const AutomationActionSchema = z.enum(['turn_on', 'turn_off']);
+export type AutomationAction = z.infer<typeof AutomationActionSchema>;
+
+export const AutomationSuggestionSchema = z.object({
+  suggestion_key: z.string().min(1).max(160),
+  entity_id: z.string().regex(/^[a-z0-9_]+\.[a-z0-9_]+$/),
+  action_type: AutomationActionSchema,
+  trigger_time: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+  weekdays: z.array(WeekdaySchema).min(1).max(7),
+  occurrences: z.number().int().nonnegative(),
+  confidence: z.number().int().min(0).max(100),
+});
+export type AutomationSuggestion = z.infer<typeof AutomationSuggestionSchema>;
+
+export const AuraAutomationSchema = z.object({
+  id: z.string().regex(/^aura_[a-z0-9_]{4,48}$/),
+  alias: z.string().min(2).max(80),
+  entity_id: z.string().regex(/^[a-z0-9_]+\.[a-z0-9_]+$/),
+  action_type: AutomationActionSchema,
+  trigger_time: z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/),
+  weekdays: z.array(WeekdaySchema).min(1).max(7),
+  only_if_home: z.boolean().default(false),
+  enabled: z.boolean().default(true),
+  source_key: z.string().max(160).optional(),
+  synced_to_ha: z.boolean().default(false),
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+});
+export type AuraAutomation = z.infer<typeof AuraAutomationSchema>;
+
+export interface AutomationDraft {
+  id?: string;
+  alias: string;
+  entity_id: string;
+  action_type: AutomationAction;
+  trigger_time: string;
+  weekdays: Weekday[];
+  only_if_home: boolean;
+  enabled: boolean;
+  source_key?: string;
+}
+
+export const AutomationsResponseSchema = z.object({
+  automation_suggestions: z.array(AutomationSuggestionSchema).default([]),
+  automations: z.array(AuraAutomationSchema).default([]),
+});
+
 export const InboxItemSchema = z.object({
   entity_id: z.string().regex(/^[a-z0-9_]+\.[a-z0-9_]+$/),
   friendly_name: z.string().max(160),
@@ -177,6 +257,9 @@ export const BootstrapResponseSchema = z.object({
   preferences: z.array(EntityPreferenceSchema),
   theme: ThemeModeSchema,
   scores: z.array(ContextualScoreSchema),
+  learning: LearningStatusSchema.default(EMPTY_LEARNING_STATUS),
+  automation_suggestions: z.array(AutomationSuggestionSchema).default([]),
+  automations: z.array(AuraAutomationSchema).default([]),
   inbox: z.array(InboxItemSchema),
   quarantined_count: z.number().int().nonnegative(),
   ecosystem: EcosystemProfileSchema.default(EMPTY_ECOSYSTEM),

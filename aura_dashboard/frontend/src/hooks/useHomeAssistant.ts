@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AutomationsResponseSchema,
   BootstrapResponseSchema,
   EMPTY_ECOSYSTEM,
+  EMPTY_LEARNING_STATUS,
+  ScoresResponseSchema,
   WSMessageSchema,
+  type AuraAutomation,
+  type AutomationDraft,
+  type AutomationSuggestion,
   type ContextualScore,
   type CustomEntityType,
   type EcosystemProfile,
@@ -10,6 +16,7 @@ import {
   type HAArea,
   type HAEntity,
   type InboxItem,
+  type LearningStatus,
   type ThemeMode,
 } from '../schemas/ha';
 import { MOCK_BOOTSTRAP } from '../data/mockData';
@@ -35,6 +42,9 @@ export interface UseHomeAssistantState {
   entities: HAEntity[];
   preferences: Record<string, EntityPreference>;
   scores: ContextualScore[];
+  learning: LearningStatus;
+  automationSuggestions: AutomationSuggestion[];
+  automations: AuraAutomation[];
   inbox: InboxItem[];
   quarantinedCount: number;
   ecosystem: EcosystemProfile;
@@ -55,6 +65,9 @@ export interface UseHomeAssistantState {
   markIntroSeen: () => Promise<void>;
   handleInboxAction: (entityId: string, action: 'accept' | 'dismiss') => Promise<void>;
   resetLearning: () => Promise<void>;
+  saveAutomation: (draft: AutomationDraft) => Promise<boolean>;
+  deleteAutomation: (id: string) => Promise<void>;
+  dismissSuggestion: (suggestionKey: string) => Promise<void>;
 }
 
 export function useHomeAssistant(): UseHomeAssistantState {
@@ -65,6 +78,9 @@ export function useHomeAssistant(): UseHomeAssistantState {
   const [entities, setEntities] = useState<HAEntity[]>([]);
   const [preferences, setPreferences] = useState<Record<string, EntityPreference>>({});
   const [scores, setScores] = useState<ContextualScore[]>([]);
+  const [learning, setLearning] = useState<LearningStatus>(EMPTY_LEARNING_STATUS);
+  const [automationSuggestions, setAutomationSuggestions] = useState<AutomationSuggestion[]>([]);
+  const [automations, setAutomations] = useState<AuraAutomation[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [quarantinedCount, setQuarantinedCount] = useState(0);
   const [ecosystem, setEcosystem] = useState<EcosystemProfile>(EMPTY_ECOSYSTEM);
@@ -75,6 +91,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
 
   const demoModeRef = useRef(false);
   demoModeRef.current = demoMode;
+  const scoreRefreshTimerRef = useRef<number | undefined>(undefined);
 
   const applyBootstrap = useCallback((raw: unknown) => {
     const parsed = BootstrapResponseSchema.parse(raw);
@@ -88,6 +105,9 @@ export function useHomeAssistant(): UseHomeAssistantState {
     }
     setPreferences(prefMap);
     setScores(parsed.scores);
+    setLearning(parsed.learning);
+    setAutomationSuggestions(parsed.automation_suggestions);
+    setAutomations(parsed.automations);
     setInbox(parsed.inbox);
     setQuarantinedCount(parsed.quarantined_count);
     setEcosystem(parsed.ecosystem);
@@ -95,6 +115,42 @@ export function useHomeAssistant(): UseHomeAssistantState {
     setIntroSeen(parsed.intro_seen);
     setThemeState(parsed.theme);
   }, []);
+
+  const refreshScores = useCallback(async () => {
+    if (demoModeRef.current) return;
+    try {
+      const res = await fetch(resolveApiUrl('api/usage/scores'), {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const json: unknown = await res.json();
+      const parsed = ScoresResponseSchema.safeParse(json);
+      if (!parsed.success) return;
+      setScores(parsed.data.scores);
+      if (parsed.data.learning) {
+        setLearning(parsed.data.learning);
+      }
+    } catch {
+      // Ignore transient network errors during background score refresh.
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scoreRefreshTimerRef.current !== undefined) {
+        window.clearTimeout(scoreRefreshTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loading || demoMode) return;
+    const intervalId = window.setInterval(() => {
+      void refreshScores();
+    }, 600_000);
+    return () => window.clearInterval(intervalId);
+  }, [loading, demoMode, refreshScores]);
 
   useEffect(() => {
     let active = true;
@@ -269,6 +325,10 @@ export function useHomeAssistant(): UseHomeAssistantState {
             if (service === 'select_option' && typeof data?.option === 'string') {
               nextState = data.option;
             }
+          } else if (domain === 'number') {
+            if (service === 'set_value' && data?.value !== undefined) {
+              nextState = String(data.value);
+            }
           } else if (domain === 'lawn_mower') {
             if (service === 'start_mowing') nextState = 'mowing';
             else if (service === 'pause') nextState = 'paused';
@@ -338,9 +398,15 @@ export function useHomeAssistant(): UseHomeAssistantState {
         setError('Action refusée ou impossible vers Home Assistant.');
       } else {
         setError(null);
+        if (scoreRefreshTimerRef.current !== undefined) {
+          window.clearTimeout(scoreRefreshTimerRef.current);
+        }
+        scoreRefreshTimerRef.current = window.setTimeout(() => {
+          void refreshScores();
+        }, 1500);
       }
     },
-    [applyLocalServiceOptimistic],
+    [applyLocalServiceOptimistic, refreshScores],
   );
 
   const persistPreference = useCallback(
@@ -459,10 +525,116 @@ export function useHomeAssistant(): UseHomeAssistantState {
 
   const resetLearning = useCallback(async () => {
     setScores([]);
+    setLearning(EMPTY_LEARNING_STATUS);
+    setAutomationSuggestions([]);
     if (demoModeRef.current) return;
     await fetch(resolveApiUrl('api/usage/reset'), {
       method: 'POST',
       credentials: 'same-origin',
+    });
+  }, []);
+
+  const refreshAutomations = useCallback(async () => {
+    if (demoModeRef.current) return;
+    try {
+      const res = await fetch(resolveApiUrl('api/automations'), {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      if (!res.ok) return;
+      const json: unknown = await res.json();
+      const parsed = AutomationsResponseSchema.safeParse(json);
+      if (!parsed.success) return;
+      setAutomationSuggestions(parsed.data.automation_suggestions);
+      setAutomations(parsed.data.automations);
+    } catch {
+      // Ignore transient refresh errors.
+    }
+  }, []);
+
+  const saveAutomation = useCallback(
+    async (draft: AutomationDraft): Promise<boolean> => {
+      if (demoModeRef.current) {
+        const now = new Date().toISOString();
+        const safeId =
+          draft.id && /^aura_[a-z0-9_]{4,48}$/.test(draft.id)
+            ? draft.id
+            : `aura_${draft.entity_id.replace(/[^a-z0-9]/gi, '_').slice(0, 24).toLowerCase()}_${Math.floor(Date.now() / 1000)}`;
+        const saved: AuraAutomation = {
+          id: safeId,
+          alias: draft.alias.trim(),
+          entity_id: draft.entity_id,
+          action_type: draft.action_type,
+          trigger_time: draft.trigger_time,
+          weekdays: draft.weekdays,
+          only_if_home: draft.only_if_home,
+          enabled: draft.enabled,
+          source_key: draft.source_key,
+          synced_to_ha: true,
+          created_at: now,
+          updated_at: now,
+        };
+        setAutomations((prev) => {
+          const exists = prev.some((a) => a.id === safeId);
+          return exists ? prev.map((a) => (a.id === safeId ? saved : a)) : [...prev, saved];
+        });
+        if (draft.source_key) {
+          setAutomationSuggestions((prev) =>
+            prev.filter((s) => s.suggestion_key !== draft.source_key),
+          );
+        }
+        return true;
+      }
+
+      const url = draft.id
+        ? resolveApiUrl(`api/automations/${encodeURIComponent(draft.id)}`)
+        : resolveApiUrl('api/automations');
+      const res = await fetch(url, {
+        method: draft.id ? 'PUT' : 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(draft),
+      });
+      if (!res.ok) {
+        setError('Impossible d’enregistrer l’automatisation dans Home Assistant.');
+        return false;
+      }
+      setError(null);
+      await refreshAutomations();
+      return true;
+    },
+    [refreshAutomations],
+  );
+
+  const deleteAutomation = useCallback(
+    async (id: string) => {
+      setAutomations((prev) => prev.filter((a) => a.id !== id));
+      if (demoModeRef.current) return;
+      const res = await fetch(resolveApiUrl(`api/automations/${encodeURIComponent(id)}`), {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        setError('Impossible de supprimer l’automatisation.');
+        await refreshAutomations();
+      } else {
+        setError(null);
+        await refreshAutomations();
+      }
+    },
+    [refreshAutomations],
+  );
+
+  const dismissSuggestion = useCallback(async (suggestionKey: string) => {
+    setAutomationSuggestions((prev) =>
+      prev.filter((s) => s.suggestion_key !== suggestionKey),
+    );
+    if (demoModeRef.current) return;
+    await fetch(resolveApiUrl('api/automations/dismiss'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ suggestion_key: suggestionKey }),
     });
   }, []);
 
@@ -475,6 +647,9 @@ export function useHomeAssistant(): UseHomeAssistantState {
       entities,
       preferences,
       scores,
+      learning,
+      automationSuggestions,
+      automations,
       inbox,
       quarantinedCount,
       ecosystem,
@@ -490,6 +665,9 @@ export function useHomeAssistant(): UseHomeAssistantState {
       markIntroSeen,
       handleInboxAction,
       resetLearning,
+      saveAutomation,
+      deleteAutomation,
+      dismissSuggestion,
     }),
     [
       loading,
@@ -499,6 +677,9 @@ export function useHomeAssistant(): UseHomeAssistantState {
       entities,
       preferences,
       scores,
+      learning,
+      automationSuggestions,
+      automations,
       inbox,
       quarantinedCount,
       ecosystem,
@@ -514,6 +695,9 @@ export function useHomeAssistant(): UseHomeAssistantState {
       markIntroSeen,
       handleInboxAction,
       resetLearning,
+      saveAutomation,
+      deleteAutomation,
+      dismissSuggestion,
     ],
   );
 }

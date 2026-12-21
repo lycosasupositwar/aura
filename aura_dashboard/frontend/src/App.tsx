@@ -8,17 +8,24 @@ import { DynamicCapsules, type CapsuleType } from './components/DynamicCapsules'
 import { ScenesBar } from './components/ScenesBar';
 import { CapsuleActionDrawer } from './components/CapsuleActionDrawer';
 import { EcosystemHub } from './components/EcosystemHub';
-import { BentoRoomCard } from './components/BentoRoomCard';
+import { RoomExplorer } from './components/RoomExplorer';
 import { EntityControlCard } from './components/EntityControlCard';
 import { RoomDetailModal } from './components/RoomDetailModal';
 import { LightControlModal } from './components/LightControlModal';
 import { AlarmControlModal } from './components/AlarmControlModal';
+import { ApplianceOptionsModal } from './components/ApplianceOptionsModal';
+import { AutomationModal } from './components/AutomationModal';
+import { AutomationsPanel } from './components/AutomationsPanel';
 import { EntityTypeModal } from './components/EntityTypeModal';
 import { InboxDrawer } from './components/InboxDrawer';
 import { AuroraIntro } from './components/AuroraIntro';
-import type { HAArea, HAEntity } from './schemas/ha';
+import type { AutomationDraft, HAArea, HAEntity } from './schemas/ha';
 import { isNoiseEntity, detectConsolePlatform } from './utils/security';
 import { buildEntitySensorLinks } from './utils/entityLinks';
+import {
+  extractSmartAppliances,
+  getGroupedApplianceEntityIds,
+} from './utils/appliances';
 
 const CONTROLLABLE_DOMAINS = new Set([
   'light',
@@ -56,6 +63,8 @@ export default function App() {
   const [selectedArea, setSelectedArea] = useState<HAArea | null>(null);
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
   const [selectedAlarmId, setSelectedAlarmId] = useState<string | null>(null);
+  const [selectedApplianceKey, setSelectedApplianceKey] = useState<string | null>(null);
+  const [automationDraft, setAutomationDraft] = useState<AutomationDraft | null>(null);
   const [typePickerEntityId, setTypePickerEntityId] = useState<string | null>(null);
   const [replayIntro, setReplayIntro] = useState(false);
   const [hour, setHour] = useState(() => new Date().getHours());
@@ -86,9 +95,25 @@ export default function App() {
     return map;
   }, [ha.areas]);
 
+  // Smart appliances (ConnectLife, Home Connect, LG ThinQ, Miele, etc.)
+  // grouped once so their sub-entities never clutter main grids or rooms.
+  const appliances = useMemo(
+    () => extractSmartAppliances(visibleEntities, ha.preferences),
+    [visibleEntities, ha.preferences],
+  );
+
+  const applianceMemberIds = useMemo(
+    () => getGroupedApplianceEntityIds(appliances),
+    [appliances],
+  );
+
   const controllableEntities = useMemo(
-    () => visibleEntities.filter((e) => CONTROLLABLE_DOMAINS.has(e.domain)),
-    [visibleEntities],
+    () =>
+      visibleEntities.filter(
+        (e) =>
+          CONTROLLABLE_DOMAINS.has(e.domain) && !applianceMemberIds.has(e.entity_id),
+      ),
+    [visibleEntities, applianceMemberIds],
   );
 
   // Universal auto-linking engine: pairs actuators with their related sensors
@@ -141,17 +166,21 @@ export default function App() {
   const scenesAndButtons = useMemo(
     () =>
       visibleEntities.filter(
-        (e) => e.domain === 'scene' || e.domain === 'script' || e.domain === 'button',
+        (e) =>
+          (e.domain === 'scene' || e.domain === 'script' || e.domain === 'button') &&
+          !applianceMemberIds.has(e.entity_id),
       ),
-    [visibleEntities],
+    [visibleEntities, applianceMemberIds],
   );
 
   const actionEntities = useMemo(
     () =>
-      visibleEntities.filter((e) =>
-        ['scene', 'script', 'button', 'input_boolean', 'switch'].includes(e.domain),
+      visibleEntities.filter(
+        (e) =>
+          ['scene', 'script', 'button', 'input_boolean', 'switch'].includes(e.domain) &&
+          !applianceMemberIds.has(e.entity_id),
       ),
-    [visibleEntities],
+    [visibleEntities, applianceMemberIds],
   );
 
   const mediaAndHome = useMemo(
@@ -167,19 +196,6 @@ export default function App() {
         );
       }),
     [visibleEntities, ha.preferences],
-  );
-
-  const unassignedEntities = useMemo(
-    () =>
-      controllableEntities.filter(
-        (e) =>
-          (!e.area_id || !areaNameById.has(e.area_id)) &&
-          e.domain !== 'scene' &&
-          e.domain !== 'script' &&
-          e.domain !== 'button' &&
-          e.domain !== 'alarm_control_panel',
-      ),
-    [controllableEntities, areaNameById],
   );
 
   const openOpenings = useMemo(
@@ -304,17 +320,13 @@ export default function App() {
     return list;
   }, [visibleEntities, controllableEntities, linkedMap, ha.preferences, ha.scores]);
 
-  // Adaptive Bento Grid spans (stable order preserving muscle memory).
-  const bentoRooms = useMemo(() => {
-    return ha.areas.map((area, index) => {
-      const roomEntities = visibleEntities.filter((e) => e.area_id === area.area_id);
-      const isRich = roomEntities.length >= 5 || index === 0;
-      const spanClass = isRich
-        ? 'md:col-span-2 lg:col-span-2'
-        : 'md:col-span-1 lg:col-span-1';
-      return { area, roomEntities, spanClass };
-    });
-  }, [ha.areas, visibleEntities]);
+  const selectedAppliance = useMemo(
+    () =>
+      selectedApplianceKey
+        ? appliances.find((a) => a.key === selectedApplianceKey) ?? null
+        : null,
+    [appliances, selectedApplianceKey],
+  );
 
   const selectedLight = useMemo<HAEntity | null>(
     () =>
@@ -464,22 +476,39 @@ export default function App() {
               ecosystem={ha.ecosystem}
               entities={visibleEntities}
               preferences={ha.preferences}
+              appliances={appliances}
               linkedMap={linkedMap}
               demoMode={ha.demoMode}
               onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
+              onOpenApplianceOptions={(app) => setSelectedApplianceKey(app.key)}
               onCallService={ha.callService}
             />
 
             {homeCommandEntities.length > 0 && (
               <section className="space-y-3" aria-label="Commandes rapides">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Commandes rapides
-                  </h2>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      Commandes rapides
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(true)}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition hover:opacity-90 ${
+                        ha.learning.equilibrium_reached
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                      }`}
+                    >
+                      {ha.learning.equilibrium_reached
+                        ? 'Équilibré'
+                        : `Apprentissage · J${Math.max(1, Math.min(ha.learning.days_elapsed, ha.learning.target_days))}/${ha.learning.target_days}`}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setActiveTab('all')}
-                    className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
+                    className="shrink-0 text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
                   >
                     Tout voir →
                   </button>
@@ -488,46 +517,46 @@ export default function App() {
               </section>
             )}
 
-            <section className="space-y-3" aria-label="Pièces de la maison">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Pièces interactives
-                </h2>
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  Contrôles directs · Touchez le nom pour tout voir
-                </span>
-              </div>
+            <RoomExplorer
+              areas={ha.areas}
+              allVisibleEntities={visibleEntities}
+              controllableEntities={controllableEntities}
+              appliances={appliances}
+              preferences={ha.preferences}
+              scores={ha.scores}
+              linkedMap={linkedMap}
+              editMode={editMode}
+              onOpenRoomDetail={setSelectedArea}
+              onToggleRoomLights={handleToggleRoomLights}
+              onCallService={ha.callService}
+              onOpenLight={(e) => setSelectedLightId(e.entity_id)}
+              onOpenAlarm={(e) => setSelectedAlarmId(e.entity_id)}
+              onOpenTypePicker={(e) => setTypePickerEntityId(e.entity_id)}
+              onOpenApplianceOptions={(app) => setSelectedApplianceKey(app.key)}
+              onTogglePin={ha.togglePin}
+              onToggleHide={ha.toggleHide}
+            />
 
-              <div className="grid grid-flow-dense grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                {bentoRooms.map(({ area, roomEntities, spanClass }) => (
-                  <BentoRoomCard
-                    key={area.area_id}
-                    area={area}
-                    entities={roomEntities}
-                    preferences={ha.preferences}
-                    linkedMap={linkedMap}
-                    spanClass={spanClass}
-                    onOpenRoom={setSelectedArea}
-                    onToggleRoomLights={handleToggleRoomLights}
-                    onCallService={ha.callService}
-                  />
-                ))}
-              </div>
-            </section>
-
-            {unassignedEntities.length > 0 && (
-              <section className="space-y-3" aria-label="Autres appareils sans pièce">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Autres appareils (hors pièce)
-                  </h2>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {unassignedEntities.length}
-                  </span>
-                </div>
-                {renderControlGrid(unassignedEntities, '')}
-              </section>
-            )}
+            <AutomationsPanel
+              suggestions={ha.automationSuggestions}
+              automations={ha.automations}
+              entities={controllableEntities}
+              onOpenDraft={setAutomationDraft}
+              onToggleEnabled={(auto) =>
+                ha.saveAutomation({
+                  id: auto.id,
+                  alias: auto.alias,
+                  entity_id: auto.entity_id,
+                  action_type: auto.action_type,
+                  trigger_time: auto.trigger_time,
+                  weekdays: auto.weekdays,
+                  only_if_home: auto.only_if_home,
+                  enabled: !auto.enabled,
+                  source_key: auto.source_key,
+                }).then(() => undefined)
+              }
+              onDismissSuggestion={ha.dismissSuggestion}
+            />
           </>
         ) : activeTab === 'lights' ? (
           <section className="space-y-4" aria-label="Toutes les lumières">
@@ -617,6 +646,20 @@ export default function App() {
         onCallService={ha.callService}
       />
 
+      <ApplianceOptionsModal
+        appliance={selectedAppliance}
+        onClose={() => setSelectedApplianceKey(null)}
+        onCallService={ha.callService}
+      />
+
+      <AutomationModal
+        draft={automationDraft}
+        entities={controllableEntities}
+        onSave={ha.saveAutomation}
+        onDelete={ha.deleteAutomation}
+        onClose={() => setAutomationDraft(null)}
+      />
+
       <EntityTypeModal
         entity={typePickerEntity}
         currentType={
@@ -635,6 +678,7 @@ export default function App() {
         open={settingsOpen}
         inbox={ha.inbox}
         quarantinedCount={ha.quarantinedCount}
+        learning={ha.learning}
         panelPath={ha.panelPath}
         theme={ha.theme}
         editMode={editMode}
