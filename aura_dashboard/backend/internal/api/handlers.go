@@ -111,6 +111,7 @@ func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		"inbox":             inbox,
 		"quarantined_count": quarantined,
 		"ecosystem":         h.haClient.BuildEcosystemProfile(),
+		"panel_path":        h.haClient.GetPanelPath(),
 	})
 }
 

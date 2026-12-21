@@ -561,6 +561,7 @@ export default function App() {
         open={settingsOpen}
         inbox={ha.inbox}
         quarantinedCount={ha.quarantinedCount}
+        panelPath={ha.panelPath}
         theme={ha.theme}
         editMode={editMode}
         onClose={() => setSettingsOpen(false)}

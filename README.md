@@ -33,6 +33,20 @@
 
 ---
 
+## Mettre Aura Dashboard à l’ouverture (HA Companion & Navigateur)
+
+Dans Aura Dashboard, ouvrez **Paramètres & Inbox → Démarrage & Accès direct** : le chemin exact de votre instance (ex. `/a1b2c3d4_aura_dashboard`) et l’URL complète sont prêts avec un bouton **Copier**.
+
+### Sur l’application Home Assistant Companion
+- **Android (ouverture automatique) :** allez dans **Paramètres → Application compagnon → Serveur → Page de démarrage** et collez le chemin copié (`/xxxxxxxx_aura_dashboard`).
+- **Android & iOS (raccourci en 1 tap) :** créez un raccourci ou widget d’écran d’accueil pointant vers ce même chemin `/xxxxxxxx_aura_dashboard`.
+
+### Sur navigateur classique / tablette murale
+- **Favori / PWA / Kiosk (Fully Kiosk, Chrome, Safari) :** définissez l’URL complète copiée (`https://<votre-ha>/xxxxxxxx_aura_dashboard`) comme page d’accueil.
+- **Première position dans la barre latérale HA :** cliquez sur votre **Profil** (en bas à gauche) → **Modifier l’ordre et masquer les éléments de la barre latérale** → glissez **Aura Dashboard** tout en haut.
+
+---
+
 ## Fonctionnalités clés
 
 - **Authentification Zero-Config (Ingress)** : accessible depuis la barre latérale Home Assistant, tablette murale ou smartphone sans jamais manipuler de token Long-Lived.

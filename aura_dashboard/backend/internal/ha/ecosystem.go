@@ -13,7 +13,10 @@ import (
 	"aura-dashboard/internal/security"
 )
 
-const supervisorAddonsURL = "http://supervisor/addons"
+const (
+	supervisorAddonsURL   = "http://supervisor/addons"
+	supervisorSelfInfoURL = "http://supervisor/addons/self/info"
+)
 
 // DetectedModule describes a community add-on or integration detected automatically.
 type DetectedModule struct {
@@ -405,11 +408,58 @@ func pluralS(n int) string {
 	return ""
 }
 
+// FetchSelfInfo retrieves the exact Supervisor slug (e.g. "a1b2c3d4_aura_dashboard")
+// so the frontend can offer the stable direct Ingress panel path for HA Companion.
+func (c *Client) FetchSelfInfo(ctx context.Context) {
+	if c.demoMode {
+		return
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, supervisorSelfInfoURL, nil)
+	if err != nil {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		c.logger.Debug("supervisor self info query failed", "err", err)
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 2048))
+		return
+	}
+
+	var parsed struct {
+		Data struct {
+			Slug string `json:"slug"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 256*1024)).Decode(&parsed); err != nil {
+		return
+	}
+
+	slug := strings.TrimSpace(parsed.Data.Slug)
+	if slug == "" {
+		return
+	}
+	if safe := security.ValidateSafeIngressPath("/" + slug); safe != "" {
+		c.mu.Lock()
+		c.panelPath = safe
+		c.mu.Unlock()
+		c.logger.Info("resolved ingress panel path", "panel_path", safe)
+	}
+}
+
 // StartAddonDiscoveryPoller polls Supervisor add-ons at startup and periodically.
 func (c *Client) StartAddonDiscoveryPoller(ctx context.Context) {
 	if c.demoMode {
 		return
 	}
+	c.FetchSelfInfo(ctx)
 	c.RefreshSupervisorAddons(ctx)
 	ticker := time.NewTicker(5 * time.Minute)
 	defer ticker.Stop()

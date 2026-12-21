@@ -34,11 +34,12 @@ type Client struct {
 	logger   *slog.Logger
 	http     *http.Client
 
-	mu       sync.RWMutex
-	areas    map[string]HAArea
-	entities map[string]HAEntity
-	addons   []supervisorAddon
-	entArea  map[string]string // entity_id -> area_id
+	mu        sync.RWMutex
+	areas     map[string]HAArea
+	entities  map[string]HAEntity
+	addons    []supervisorAddon
+	panelPath string
+	entArea   map[string]string // entity_id -> area_id
 	entCat   map[string]string // entity_id -> entity_category
 	devArea  map[string]string // device_id -> area_id
 
@@ -66,9 +67,10 @@ func NewClient(token string, demoMode bool, store *storage.Store, logger *slog.L
 		http: &http.Client{
 			Timeout: 10 * time.Second,
 		},
-		areas:    make(map[string]HAArea),
-		entities: make(map[string]HAEntity),
-		entArea:  make(map[string]string),
+		areas:     make(map[string]HAArea),
+		entities:  make(map[string]HAEntity),
+		panelPath: "/aura_dashboard",
+		entArea:   make(map[string]string),
 		entCat:   make(map[string]string),
 		devArea:  make(map[string]string),
 		clients:  make(map[*wsClient]struct{}),
@@ -86,6 +88,15 @@ func (c *Client) IsDemoMode() bool {
 
 func (c *Client) IsConnected() bool {
 	return c.connected.Load()
+}
+
+func (c *Client) GetPanelPath() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.panelPath == "" {
+		return "/aura_dashboard"
+	}
+	return c.panelPath
 }
 
 // Start launches the resilient Home Assistant WebSocket event listener.

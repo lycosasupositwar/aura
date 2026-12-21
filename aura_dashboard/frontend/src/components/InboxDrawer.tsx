@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Check,
+  Copy,
+  Link2,
   Monitor,
   Moon,
   RotateCcw,
@@ -17,6 +19,7 @@ interface InboxDrawerProps {
   open: boolean;
   inbox: InboxItem[];
   quarantinedCount: number;
+  panelPath: string;
   theme: ThemeMode;
   editMode: boolean;
   onClose: () => void;
@@ -36,6 +39,7 @@ export function InboxDrawer({
   open,
   inbox,
   quarantinedCount,
+  panelPath,
   theme,
   editMode,
   onClose,
@@ -45,6 +49,33 @@ export function InboxDrawer({
   onResetLearning,
 }: InboxDrawerProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [copiedTarget, setCopiedTarget] = useState<'path' | 'url' | null>(null);
+
+  const normalizedPath = panelPath.startsWith('/') ? panelPath : `/${panelPath}`;
+  const fullUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}${normalizedPath}` : normalizedPath;
+
+  const copyText = async (value: string, target: 'path' | 'url') => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedTarget(target);
+      window.setTimeout(() => setCopiedTarget((cur) => (cur === target ? null : cur)), 2000);
+    } catch {
+      // Clipboard blocked by iframe policy; text stays selectable for manual copy.
+    }
+  };
 
   const handleReset = async () => {
     await onResetLearning();
@@ -117,6 +148,88 @@ export function InboxDrawer({
                     );
                   })}
                 </div>
+              </section>
+
+              {/* Direct startup link for HA Companion & browsers */}
+              <section className="space-y-3 rounded-2xl border border-white/50 bg-white/55 p-4 dark:border-white/10 dark:bg-slate-800/45">
+                <div className="flex items-center gap-2">
+                  <Link2 className="h-4 w-4 text-sky-500" />
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Démarrage & Accès direct
+                  </h3>
+                </div>
+
+                <div className="space-y-2">
+                  <div>
+                    <p className="mb-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      Chemin pour HA Companion (Page de démarrage)
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 truncate rounded-xl bg-slate-900/5 px-3 py-2 text-xs font-medium text-slate-800 select-all dark:bg-slate-950/60 dark:text-slate-200">
+                        {normalizedPath}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => void copyText(normalizedPath, 'path')}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition active:scale-95 ${
+                          copiedTarget === 'path'
+                            ? 'bg-emerald-500 text-white'
+                            : 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900'
+                        }`}
+                      >
+                        {copiedTarget === 'path' ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            Copié
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copier
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="mb-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      URL complète (Tablette / Kiosk / Favori)
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 truncate rounded-xl bg-slate-900/5 px-3 py-2 text-xs font-medium text-slate-800 select-all dark:bg-slate-950/60 dark:text-slate-200">
+                        {fullUrl}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => void copyText(fullUrl, 'url')}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition active:scale-95 ${
+                          copiedTarget === 'url'
+                            ? 'bg-emerald-500 text-white'
+                            : 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900'
+                        }`}
+                      >
+                        {copiedTarget === 'url' ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            Copié
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copier
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  Sur Android : <strong>Paramètres → Application compagnon → Serveur → Page de
+                  démarrage</strong>. Sur iOS / tablette : utilisez le chemin ou l’URL comme
+                  raccourci ou page d’accueil.
+                </p>
               </section>
 
               {/* Edit mode */}

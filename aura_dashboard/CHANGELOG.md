@@ -1,5 +1,9 @@
 # Changelog — Aura Dashboard
 
+## 1.1.2
+- **Lien direct & bouton Copier dans Paramètres :** détection automatique du chemin exact du panneau Ingress (`GET http://supervisor/addons/self/info`) avec boutons **Copier** pour le chemin **HA Companion** et l’**URL complète** (tablette / Kiosk / favori).
+- **Documentation démarrage :** ajout de la procédure complète pour ouvrir Aura Dashboard directement sur HA Companion et navigateur classique dans `README.md` et `DOCS.md`.
+
 ## 1.1.1
 - **Formatage des températures :** tous les capteurs de température sont désormais arrondis à **1 chiffre après la virgule** (`formatTemperature`, ex. `21.46` → `21.5°C`), tout en gérant proprement les états non numériques (`unavailable`, etc.).
 

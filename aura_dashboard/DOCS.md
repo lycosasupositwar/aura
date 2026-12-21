@@ -6,7 +6,15 @@ Bienvenue dans **Aura Dashboard**, votre tableau de bord intelligent, auto-déco
 
 - Cliquez sur **Aura Dashboard** dans la barre latérale (activez *Afficher dans la barre latérale* dans l’onglet **Infos**).
 - Aucun token Long-Lived n’est nécessaire : l’authentification passe intégralement par **Home Assistant Ingress**.
-- Les préférences (favoris épinglés, entités masquées, thème, Inbox et historique d’usage) sont enregistrées localement dans `/data/aura.db`.
+- Les préférences (favoris épinglés, entités masquées, thème, Inbox et historique d’usage) sont enregistrées localement dans `/data/db/aura.db`.
+
+## Mettre Aura Dashboard à l’ouverture (HA Companion & Tablette)
+
+- Ouvrez **Paramètres & Inbox → Démarrage & Accès direct** dans Aura Dashboard pour copier en 1 clic le **chemin exact** (`/xxxxxxxx_aura_dashboard`) ou l’**URL complète**.
+- **HA Companion (Android) :** *Paramètres → Application compagnon → Serveur → Page de démarrage* → collez le chemin copié.
+- **iOS / Android :** créez un raccourci d’écran d’accueil vers ce chemin.
+- **Navigateur / Fully Kiosk :** utilisez l’URL complète comme page d’accueil.
+- **Barre latérale HA :** *Profil → Modifier l’ordre de la barre latérale* → placez **Aura Dashboard** en 1ʳᵉ position.
 
 ## Options disponibles
 

@@ -37,6 +37,7 @@ export interface UseHomeAssistantState {
   inbox: InboxItem[];
   quarantinedCount: number;
   ecosystem: EcosystemProfile;
+  panelPath: string;
   theme: ThemeMode;
   error: string | null;
   callService: (
@@ -63,6 +64,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [quarantinedCount, setQuarantinedCount] = useState(0);
   const [ecosystem, setEcosystem] = useState<EcosystemProfile>(EMPTY_ECOSYSTEM);
+  const [panelPath, setPanelPath] = useState('/aura_dashboard');
   const [theme, setThemeState] = useState<ThemeMode>('auto');
   const [error, setError] = useState<string | null>(null);
 
@@ -84,6 +86,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
     setInbox(parsed.inbox);
     setQuarantinedCount(parsed.quarantined_count);
     setEcosystem(parsed.ecosystem);
+    setPanelPath(parsed.panel_path);
     setThemeState(parsed.theme);
   }, []);
 
@@ -435,6 +438,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       inbox,
       quarantinedCount,
       ecosystem,
+      panelPath,
       theme,
       error,
       callService,
@@ -455,6 +459,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       inbox,
       quarantinedCount,
       ecosystem,
+      panelPath,
       theme,
       error,
       callService,
