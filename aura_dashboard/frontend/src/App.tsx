@@ -1,17 +1,38 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
+import { Lightbulb, LightbulbOff } from 'lucide-react';
 import { useHomeAssistant } from './hooks/useHomeAssistant';
 import { Header } from './components/Header';
+import { NavigationBar, type NavTab, type NavTabOption } from './components/NavigationBar';
 import { DynamicCapsules, type CapsuleType } from './components/DynamicCapsules';
+import { ScenesBar } from './components/ScenesBar';
 import { CapsuleActionDrawer } from './components/CapsuleActionDrawer';
 import { QuickAccessSection, type QuickAccessItem } from './components/QuickAccessSection';
+import { EcosystemHub } from './components/EcosystemHub';
 import { BentoRoomCard } from './components/BentoRoomCard';
+import { EntityControlCard } from './components/EntityControlCard';
 import { RoomDetailModal } from './components/RoomDetailModal';
 import { LightControlModal } from './components/LightControlModal';
 import { AlarmControlModal } from './components/AlarmControlModal';
-import { EcosystemHub } from './components/EcosystemHub';
 import { InboxDrawer } from './components/InboxDrawer';
 import type { HAArea, HAEntity } from './schemas/ha';
+
+const CONTROLLABLE_DOMAINS = new Set([
+  'light',
+  'switch',
+  'input_boolean',
+  'climate',
+  'cover',
+  'media_player',
+  'fan',
+  'lock',
+  'vacuum',
+  'lawn_mower',
+  'scene',
+  'script',
+  'button',
+  'alarm_control_panel',
+]);
 
 function getAmbientClass(hour: number): string {
   if (hour >= 6 && hour < 11) return 'ambient-morning';
@@ -23,6 +44,8 @@ function getAmbientClass(hour: number): string {
 export default function App() {
   const ha = useHomeAssistant();
 
+  const [activeTab, setActiveTab] = useState<NavTab>('today');
+  const [searchQuery, setSearchQuery] = useState('');
   const [editMode, setEditMode] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeCapsule, setActiveCapsule] = useState<CapsuleType | null>(null);
@@ -36,18 +59,27 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Apply light/dark/auto class on <html>
   useEffect(() => {
     const root = document.documentElement;
     const isNight = hour >= 20 || hour < 7;
-    const shouldDark =
-      ha.theme === 'dark' || (ha.theme === 'auto' && isNight);
+    const shouldDark = ha.theme === 'dark' || (ha.theme === 'auto' && isNight);
     root.classList.toggle('dark', shouldDark);
   }, [ha.theme, hour]);
 
   const visibleEntities = useMemo(
     () => ha.entities.filter((e) => !ha.preferences[e.entity_id]?.hidden),
     [ha.entities, ha.preferences],
+  );
+
+  const areaNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const a of ha.areas) map.set(a.area_id, a.name);
+    return map;
+  }, [ha.areas]);
+
+  const controllableEntities = useMemo(
+    () => visibleEntities.filter((e) => CONTROLLABLE_DOMAINS.has(e.domain)),
+    [visibleEntities],
   );
 
   const weatherEntity = useMemo(
@@ -65,17 +97,56 @@ export default function App() {
     [visibleEntities],
   );
 
-  const selectedAlarm = useMemo<HAEntity | null>(
-    () =>
-      selectedAlarmId
-        ? ha.entities.find((e) => e.entity_id === selectedAlarmId) ?? null
-        : null,
-    [ha.entities, selectedAlarmId],
+  const allLights = useMemo(
+    () => visibleEntities.filter((e) => e.domain === 'light'),
+    [visibleEntities],
   );
 
   const activeLights = useMemo(
-    () => visibleEntities.filter((e) => e.domain === 'light' && e.state === 'on'),
+    () => allLights.filter((e) => e.state === 'on'),
+    [allLights],
+  );
+
+  const climateAndCovers = useMemo(
+    () => visibleEntities.filter((e) => e.domain === 'climate' || e.domain === 'cover'),
     [visibleEntities],
+  );
+
+  const scenesAndButtons = useMemo(
+    () =>
+      visibleEntities.filter(
+        (e) => e.domain === 'scene' || e.domain === 'script' || e.domain === 'button',
+      ),
+    [visibleEntities],
+  );
+
+  const actionEntities = useMemo(
+    () =>
+      visibleEntities.filter((e) =>
+        ['scene', 'script', 'button', 'input_boolean', 'switch'].includes(e.domain),
+      ),
+    [visibleEntities],
+  );
+
+  const mediaAndHome = useMemo(
+    () =>
+      visibleEntities.filter((e) =>
+        ['media_player', 'vacuum', 'lawn_mower', 'fan', 'lock'].includes(e.domain),
+      ),
+    [visibleEntities],
+  );
+
+  const unassignedEntities = useMemo(
+    () =>
+      controllableEntities.filter(
+        (e) =>
+          (!e.area_id || !areaNameById.has(e.area_id)) &&
+          e.domain !== 'scene' &&
+          e.domain !== 'script' &&
+          e.domain !== 'button' &&
+          e.domain !== 'alarm_control_panel',
+      ),
+    [controllableEntities, areaNameById],
   );
 
   const openOpenings = useMemo(
@@ -110,17 +181,62 @@ export default function App() {
     [visibleEntities],
   );
 
+  // Dynamic navigation tabs (only shown when matching devices exist).
+  const navTabs = useMemo<NavTabOption[]>(() => {
+    const tabs: NavTabOption[] = [{ id: 'today', label: 'Aujourd’hui' }];
+    if (allLights.length > 0) {
+      tabs.push({ id: 'lights', label: 'Lumières', badge: activeLights.length });
+    }
+    if (climateAndCovers.length > 0) {
+      tabs.push({ id: 'climate_covers', label: 'Climat & Volets' });
+    }
+    if (actionEntities.length > 0) {
+      tabs.push({ id: 'actions', label: 'Boutons & Scènes' });
+    }
+    if (mediaAndHome.length > 0) {
+      tabs.push({ id: 'media', label: 'Média & Robots' });
+    }
+    if (controllableEntities.length > 0) {
+      tabs.push({ id: 'all', label: 'Tout' });
+    }
+    return tabs;
+  }, [
+    allLights.length,
+    activeLights.length,
+    climateAndCovers.length,
+    actionEntities.length,
+    mediaAndHome.length,
+    controllableEntities.length,
+  ]);
+
+  // Instant search across all visible controllable entities.
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return controllableEntities.filter((e) => {
+      const areaName = (areaNameById.get(e.area_id) ?? '').toLowerCase();
+      return (
+        e.friendly_name.toLowerCase().includes(q) ||
+        e.entity_id.toLowerCase().includes(q) ||
+        e.domain.toLowerCase().includes(q) ||
+        areaName.includes(q)
+      );
+    });
+  }, [searchQuery, controllableEntities, areaNameById]);
+
   // Quick Access: pinned favorites first (stable muscle memory), then contextual SQLite scores.
   const quickAccessItems = useMemo<QuickAccessItem[]>(() => {
-    const controllable = new Set([
+    const quickDomains = new Set([
       'light',
       'switch',
+      'input_boolean',
       'climate',
       'lock',
       'media_player',
       'fan',
       'scene',
       'script',
+      'button',
     ]);
     const byId = new Map(visibleEntities.map((e) => [e.entity_id, e]));
     const picked = new Set<string>();
@@ -132,7 +248,7 @@ export default function App() {
 
     for (const p of pinnedPrefs) {
       const ent = byId.get(p.entity_id);
-      if (ent && controllable.has(ent.domain) && !picked.has(ent.entity_id)) {
+      if (ent && quickDomains.has(ent.domain) && !picked.has(ent.entity_id)) {
         picked.add(ent.entity_id);
         list.push({ entity: ent, pinned: true, reason: 'pinned' });
       }
@@ -141,7 +257,7 @@ export default function App() {
     for (const sc of ha.scores) {
       if (list.length >= 6) break;
       const ent = byId.get(sc.entity_id);
-      if (ent && controllable.has(ent.domain) && !picked.has(ent.entity_id)) {
+      if (ent && quickDomains.has(ent.domain) && !picked.has(ent.entity_id)) {
         picked.add(ent.entity_id);
         list.push({ entity: ent, pinned: false, reason: 'habit' });
       }
@@ -170,6 +286,14 @@ export default function App() {
     [ha.entities, selectedLightId],
   );
 
+  const selectedAlarm = useMemo<HAEntity | null>(
+    () =>
+      selectedAlarmId
+        ? ha.entities.find((e) => e.entity_id === selectedAlarmId) ?? null
+        : null,
+    [ha.entities, selectedAlarmId],
+  );
+
   const selectedAreaEntities = useMemo(
     () =>
       selectedArea
@@ -183,6 +307,34 @@ export default function App() {
     await Promise.all(lights.map((l) => ha.callService('light', service, l.entity_id)));
   };
 
+  const renderControlGrid = (list: HAEntity[], emptyMessage: string) => {
+    if (list.length === 0) {
+      return (
+        <div className="glass-card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+          {emptyMessage}
+        </div>
+      );
+    }
+    return (
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {list.map((ent) => (
+          <EntityControlCard
+            key={ent.entity_id}
+            entity={ent}
+            areaName={areaNameById.get(ent.area_id)}
+            preference={ha.preferences[ent.entity_id]}
+            editMode={editMode}
+            onCallService={ha.callService}
+            onOpenLight={(e) => setSelectedLightId(e.entity_id)}
+            onOpenAlarm={(e) => setSelectedAlarmId(e.entity_id)}
+            onTogglePin={ha.togglePin}
+            onToggleHide={ha.toggleHide}
+          />
+        ))}
+      </div>
+    );
+  };
+
   if (ha.loading) {
     return (
       <div className="ambient-day flex min-h-screen items-center justify-center">
@@ -194,13 +346,15 @@ export default function App() {
     );
   }
 
+  const isSearching = searchQuery.trim() !== '';
+
   return (
     <div className={`${getAmbientClass(hour)} min-h-screen transition-all duration-700`}>
       <motion.main
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: 'easeOut' }}
-        className="mx-auto max-w-7xl space-y-7 px-4 py-6 sm:px-6 lg:px-10 lg:py-8"
+        className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-8"
       >
         <Header
           weatherEntity={weatherEntity}
@@ -213,6 +367,14 @@ export default function App() {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
+        <NavigationBar
+          tabs={navTabs}
+          activeTab={activeTab}
+          searchQuery={searchQuery}
+          onSelectTab={setActiveTab}
+          onSearchChange={setSearchQuery}
+        />
+
         {ha.error && (
           <div
             role="alert"
@@ -222,59 +384,147 @@ export default function App() {
           </div>
         )}
 
-        <DynamicCapsules
-          alarmEntity={alarmEntity}
-          activeLights={activeLights}
-          openOpenings={openOpenings}
-          lowBatteries={lowBatteries}
-          activeAppliances={activeAppliances}
-          pendingInbox={ha.inbox}
-          onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
-          onSelectCapsule={setActiveCapsule}
-          onOpenInbox={() => setSettingsOpen(true)}
-        />
+        {isSearching ? (
+          <section className="space-y-3" aria-label="Résultats de recherche">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Résultats pour « {searchQuery.trim()} »
+              </h2>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {searchResults.length} appareil{searchResults.length > 1 ? 's' : ''}
+              </span>
+            </div>
+            {renderControlGrid(searchResults, 'Aucun appareil ne correspond à votre recherche.')}
+          </section>
+        ) : activeTab === 'today' ? (
+          <>
+            <DynamicCapsules
+              alarmEntity={alarmEntity}
+              activeLights={activeLights}
+              openOpenings={openOpenings}
+              lowBatteries={lowBatteries}
+              activeAppliances={activeAppliances}
+              pendingInbox={ha.inbox}
+              onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
+              onSelectCapsule={setActiveCapsule}
+              onOpenInbox={() => setSettingsOpen(true)}
+            />
 
-        <EcosystemHub
-          ecosystem={ha.ecosystem}
-          entities={visibleEntities}
-          demoMode={ha.demoMode}
-          onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
-          onCallService={ha.callService}
-        />
+            <ScenesBar entities={scenesAndButtons} onCallService={ha.callService} />
 
-        <QuickAccessSection
-          items={quickAccessItems}
-          preferences={ha.preferences}
-          editMode={editMode}
-          onCallService={ha.callService}
-          onOpenLight={(entity) => setSelectedLightId(entity.entity_id)}
-          onTogglePin={ha.togglePin}
-          onToggleHide={ha.toggleHide}
-        />
+            <QuickAccessSection
+              items={quickAccessItems}
+              preferences={ha.preferences}
+              editMode={editMode}
+              onCallService={ha.callService}
+              onOpenLight={(entity) => setSelectedLightId(entity.entity_id)}
+              onTogglePin={ha.togglePin}
+              onToggleHide={ha.toggleHide}
+            />
 
-        <section className="space-y-3" aria-label="Pièces de la maison">
-          <div className="flex items-center justify-between">
+            <EcosystemHub
+              ecosystem={ha.ecosystem}
+              entities={visibleEntities}
+              demoMode={ha.demoMode}
+              onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
+              onCallService={ha.callService}
+            />
+
+            <section className="space-y-3" aria-label="Pièces de la maison">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  Pièces interactives
+                </h2>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Contrôles directs · Touchez le nom pour tout voir
+                </span>
+              </div>
+
+              <div className="grid grid-flow-dense grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+                {bentoRooms.map(({ area, roomEntities, spanClass }) => (
+                  <BentoRoomCard
+                    key={area.area_id}
+                    area={area}
+                    entities={roomEntities}
+                    spanClass={spanClass}
+                    onOpenRoom={setSelectedArea}
+                    onToggleRoomLights={handleToggleRoomLights}
+                    onCallService={ha.callService}
+                  />
+                ))}
+              </div>
+            </section>
+
+            {unassignedEntities.length > 0 && (
+              <section className="space-y-3" aria-label="Autres appareils sans pièce">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Autres appareils (hors pièce)
+                  </h2>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {unassignedEntities.length}
+                  </span>
+                </div>
+                {renderControlGrid(unassignedEntities, '')}
+              </section>
+            )}
+          </>
+        ) : activeTab === 'lights' ? (
+          <section className="space-y-4" aria-label="Toutes les lumières">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                Lumières ({activeLights.length}/{allLights.length} allumées)
+              </h2>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleToggleRoomLights(allLights, true)}
+                  className="glass-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-50 dark:text-amber-300"
+                >
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  Tout allumer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleRoomLights(allLights, false)}
+                  className="glass-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-white dark:text-slate-200"
+                >
+                  <LightbulbOff className="h-3.5 w-3.5" />
+                  Tout éteindre
+                </button>
+              </div>
+            </div>
+            {renderControlGrid(allLights, 'Aucune lumière détectée.')}
+          </section>
+        ) : activeTab === 'climate_covers' ? (
+          <section className="space-y-4" aria-label="Climat et volets">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-              Pièces
+              Climat & Volets
             </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {bentoRooms.length} espaces
-            </span>
-          </div>
-
-          <div className="grid grid-flow-dense grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {bentoRooms.map(({ area, roomEntities, spanClass }) => (
-              <BentoRoomCard
-                key={area.area_id}
-                area={area}
-                entities={roomEntities}
-                spanClass={spanClass}
-                onOpenRoom={setSelectedArea}
-                onToggleRoomLights={handleToggleRoomLights}
-              />
-            ))}
-          </div>
-        </section>
+            {renderControlGrid(climateAndCovers, 'Aucun thermostat ni volet détecté.')}
+          </section>
+        ) : activeTab === 'actions' ? (
+          <section className="space-y-4" aria-label="Boutons, scènes et interrupteurs">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Boutons, scènes & interrupteurs
+            </h2>
+            {renderControlGrid(actionEntities, 'Aucun bouton, scène ou interrupteur détecté.')}
+          </section>
+        ) : activeTab === 'media' ? (
+          <section className="space-y-4" aria-label="Média, robots et accès">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Média, robots, ventilateurs & serrures
+            </h2>
+            {renderControlGrid(mediaAndHome, 'Aucun équipement média ou robot détecté.')}
+          </section>
+        ) : (
+          <section className="space-y-4" aria-label="Tous les appareils">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+              Tous les contrôles ({controllableEntities.length})
+            </h2>
+            {renderControlGrid(controllableEntities, 'Aucun équipement contrôlable détecté.')}
+          </section>
+        )}
       </motion.main>
 
       <CapsuleActionDrawer

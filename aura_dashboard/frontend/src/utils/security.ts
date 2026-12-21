@@ -45,3 +45,21 @@ export function extractRgbTuple(raw: unknown): [number, number, number] {
   }
   return [255, 208, 138];
 }
+
+/**
+ * Formats temperature sensor values to exactly 1 decimal place (e.g. 20.64 -> "20.6").
+ * Preserves non-numeric states such as "unavailable" safely.
+ */
+export function formatTemperature(raw: unknown): string {
+  const normalized = typeof raw === 'string' ? raw.trim().replace(',', '.') : raw;
+  const num =
+    typeof normalized === 'number'
+      ? normalized
+      : typeof normalized === 'string' && normalized !== ''
+        ? Number(normalized)
+        : NaN;
+  if (Number.isFinite(num)) {
+    return num.toFixed(1);
+  }
+  return typeof raw === 'string' && raw.trim() ? raw : '—';
+}

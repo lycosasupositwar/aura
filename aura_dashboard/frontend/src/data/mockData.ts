@@ -339,6 +339,30 @@ export const MOCK_BOOTSTRAP: BootstrapResponse = {
       area_id: 'entree',
       attributes: {},
     },
+    {
+      entity_id: 'scene.soiree_cinema',
+      domain: 'scene',
+      state: 'scening',
+      friendly_name: 'Soirée Cinéma',
+      area_id: 'salon',
+      attributes: {},
+    },
+    {
+      entity_id: 'scene.bonne_nuit',
+      domain: 'scene',
+      state: 'scening',
+      friendly_name: 'Bonne nuit',
+      area_id: '',
+      attributes: {},
+    },
+    {
+      entity_id: 'button.ouvrir_portail',
+      domain: 'button',
+      state: 'unknown',
+      friendly_name: 'Ouvrir Portail',
+      area_id: '',
+      attributes: {},
+    },
   ],
   preferences: [
     {

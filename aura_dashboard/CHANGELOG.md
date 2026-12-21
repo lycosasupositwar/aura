@@ -1,5 +1,16 @@
 # Changelog — Aura Dashboard
 
+## 1.1.1
+- **Formatage des températures :** tous les capteurs de température sont désormais arrondis à **1 chiffre après la virgule** (`formatTemperature`, ex. `21.46` → `21.5°C`), tout en gérant proprement les états non numériques (`unavailable`, etc.).
+
+## 1.1.0
+- **Refonte ergonomique & contrôles directs (sans ouvrir les pièces) :**
+  - Nouvelle barre de navigation dynamique en onglets (**Aujourd’hui**, **Lumières**, **Climat & Volets**, **Boutons & Scènes**, **Média & Robots**, **Tout**) + recherche instantanée interactive.
+  - Nouvelles cartes universelles `EntityControlCard` avec sliders de luminosité/volume/volets, boutons `− / +` thermostat, exécution 1 clic des scènes/scripts/boutons et épinglage direct en favoris.
+  - Cartes de pièces (`BentoRoomCard`) directement interactives : pastilles de bascule pour chaque lampe/prise, mini-thermostat, mini-volet, lecture/pause média, serrure et slider de luminosité global intégré.
+  - Barre horizontale **Actions & Scènes en 1 clic** et section **Autres appareils (hors pièce)** pour ne plus rien cacher.
+  - Actions groupées **Tout allumer / Tout éteindre** dans l’onglet **Lumières**.
+
 ## 1.0.2
 - **Correctif écran bloqué sur *Loading…* (Ingress) :** suppression de `ingress_entry: "/"` dans `config.yaml` et remplacement de `http.FileServer` par `http.ServeContent` direct dans `spaHandler` afin d’éliminer toute redirection `301` qui renvoyait l’iframe Ingress vers la racine `/` de Home Assistant.
 - **Identité intemporelle :** suppression des références à l’année dans l’add-on, la documentation, la palette et la bannière GitHub.

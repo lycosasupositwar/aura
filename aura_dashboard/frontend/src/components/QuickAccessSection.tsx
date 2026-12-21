@@ -74,7 +74,7 @@ export function QuickAccessSection({
       void onCallService('light', 'toggle', entity.entity_id);
       return;
     }
-    if (entity.domain === 'switch' || entity.domain === 'fan') {
+    if (entity.domain === 'switch' || entity.domain === 'input_boolean' || entity.domain === 'fan') {
       void onCallService(entity.domain, 'toggle', entity.entity_id);
       return;
     }
@@ -88,6 +88,10 @@ export function QuickAccessSection({
     }
     if (entity.domain === 'scene' || entity.domain === 'script') {
       void onCallService(entity.domain, 'turn_on', entity.entity_id);
+      return;
+    }
+    if (entity.domain === 'button') {
+      void onCallService('button', 'press', entity.entity_id);
     }
   };
 
