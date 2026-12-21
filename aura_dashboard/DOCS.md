@@ -53,6 +53,14 @@ log_level: "info"  # Niveau de logs serveur : debug | info | warn | error
 - Avant validation, vous pouvez tout ajuster : **nom**, **appareil**, **action** (*Allumer/Ouvrir* ou *Éteindre/Fermer*), **heure exacte**, **jours actifs** et condition **Uniquement si quelqu’un est à la maison**.
 - Une fois créée, l’automatisation est enregistrée **nativement dans Home Assistant** (préfixe `aura_`) : elle fonctionne même si Aura redémarre et reste **100 % modifiable, désactivable ou supprimable** depuis Aura comme depuis *Paramètres → Automatisations* de Home Assistant.
 
+## Modes maison, Alertes proactives, Coach Énergie, Veille & Invité
+
+- **Modes de la maison (1 tap)** : *Maison*, *Absent*, *Nuit* et *Vacances* orchestrent lumières, consignes de chauffage et proposition d’armement **Alarmo**.
+- **Alertes proactives** : détection automatique de porte de garage ouverte (> 15 min ou la nuit), fenêtre ouverte avec chauffage actif, lumières oubliées en votre absence et forte charge / Tempo Rouge, avec bouton de correction directe.
+- **Coach Énergie** : corrèle **Linky (HC/HP, Tempo)** et **surplus solaire** avec un raccourci vers les options de votre électroménager (**ConnectLife**, etc.).
+- **Mode Veille Tablette Murale** : activable manuellement (icône écran en haut à droite) ou automatiquement après 2 à 30 min d’inactivité (réglable dans *Paramètres & Inbox*).
+- **Mode Invité / Enfant** : masque alarme, serrures, porte de garage, automatisations et paramètres, avec protection optionnelle par **code PIN (4–8 chiffres) haché côté serveur**.
+
 ## Compilation locale (sans GHCR)
 
 Cet add-on n’utilise aucune image pré-construite externe : Home Assistant le compile directement à partir du `Dockerfile` officiel présent dans le dépôt `https://github.com/lycosasupositwar/aura`.

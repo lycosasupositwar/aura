@@ -15,6 +15,7 @@ import {
   type EntityPreference,
   type HAArea,
   type HAEntity,
+  type HouseMode,
   type InboxItem,
   type LearningStatus,
   type ThemeMode,
@@ -51,6 +52,10 @@ export interface UseHomeAssistantState {
   panelPath: string;
   introSeen: boolean;
   theme: ThemeMode;
+  houseMode: HouseMode;
+  kioskIdleMinutes: number;
+  guestMode: boolean;
+  guestPinConfigured: boolean;
   error: string | null;
   callService: (
     domain: string,
@@ -68,6 +73,11 @@ export interface UseHomeAssistantState {
   saveAutomation: (draft: AutomationDraft) => Promise<boolean>;
   deleteAutomation: (id: string) => Promise<void>;
   dismissSuggestion: (suggestionKey: string) => Promise<void>;
+  setHouseMode: (mode: HouseMode) => Promise<void>;
+  setKioskIdleMinutes: (minutes: number) => Promise<void>;
+  setGuestMode: (enabled: boolean) => Promise<void>;
+  setGuestPin: (pin: string) => Promise<boolean>;
+  unlockGuestMode: (pin: string) => Promise<boolean>;
 }
 
 export function useHomeAssistant(): UseHomeAssistantState {
@@ -87,6 +97,10 @@ export function useHomeAssistant(): UseHomeAssistantState {
   const [panelPath, setPanelPath] = useState('/aura_dashboard');
   const [introSeen, setIntroSeen] = useState(true);
   const [theme, setThemeState] = useState<ThemeMode>('auto');
+  const [houseMode, setHouseModeState] = useState<HouseMode>('home');
+  const [kioskIdleMinutes, setKioskIdleMinutesState] = useState(0);
+  const [guestMode, setGuestModeState] = useState(false);
+  const [guestPinConfigured, setGuestPinConfigured] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const demoModeRef = useRef(false);
@@ -114,6 +128,10 @@ export function useHomeAssistant(): UseHomeAssistantState {
     setPanelPath(parsed.panel_path);
     setIntroSeen(parsed.intro_seen);
     setThemeState(parsed.theme);
+    setHouseModeState(parsed.house_mode);
+    setKioskIdleMinutesState(parsed.kiosk_idle_minutes);
+    setGuestModeState(parsed.guest_mode);
+    setGuestPinConfigured(parsed.guest_pin_configured);
   }, []);
 
   const refreshScores = useCallback(async () => {
@@ -638,6 +656,85 @@ export function useHomeAssistant(): UseHomeAssistantState {
     });
   }, []);
 
+  const demoGuestPinRef = useRef('');
+
+  const setHouseMode = useCallback(async (mode: HouseMode) => {
+    setHouseModeState(mode);
+    if (demoModeRef.current) return;
+    await fetch(resolveApiUrl('api/preferences'), {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ house_mode: mode }),
+    });
+  }, []);
+
+  const setKioskIdleMinutes = useCallback(async (minutes: number) => {
+    const safe = Math.max(0, Math.min(60, Math.round(minutes)));
+    setKioskIdleMinutesState(safe);
+    if (demoModeRef.current) return;
+    await fetch(resolveApiUrl('api/preferences'), {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kiosk_idle_minutes: safe }),
+    });
+  }, []);
+
+  const setGuestMode = useCallback(async (enabled: boolean) => {
+    if (!enabled && guestPinConfigured) return;
+    setGuestModeState(enabled);
+    if (demoModeRef.current) return;
+    const res = await fetch(resolveApiUrl('api/preferences'), {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guest_mode: enabled }),
+    });
+    if (!res.ok) {
+      setGuestModeState(!enabled);
+    }
+  }, [guestPinConfigured]);
+
+  const setGuestPin = useCallback(async (pin: string): Promise<boolean> => {
+    const trimmed = pin.trim();
+    if (trimmed !== '' && !/^[0-9]{4,8}$/.test(trimmed)) return false;
+    if (demoModeRef.current) {
+      demoGuestPinRef.current = trimmed;
+      setGuestPinConfigured(trimmed !== '');
+      return true;
+    }
+    const res = await fetch(resolveApiUrl('api/preferences'), {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ guest_pin: trimmed }),
+    });
+    if (!res.ok) return false;
+    setGuestPinConfigured(trimmed !== '');
+    return true;
+  }, []);
+
+  const unlockGuestMode = useCallback(async (pin: string): Promise<boolean> => {
+    const trimmed = pin.trim();
+    if (demoModeRef.current) {
+      if (demoGuestPinRef.current !== '' && trimmed !== demoGuestPinRef.current) {
+        return false;
+      }
+      setGuestModeState(false);
+      return true;
+    }
+    const res = await fetch(resolveApiUrl('api/guest/unlock'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: trimmed }),
+    });
+    if (!res.ok) return false;
+    setGuestModeState(false);
+    return true;
+  }, []);
+
   return useMemo(
     () => ({
       loading,
@@ -656,6 +753,10 @@ export function useHomeAssistant(): UseHomeAssistantState {
       panelPath,
       introSeen,
       theme,
+      houseMode,
+      kioskIdleMinutes,
+      guestMode,
+      guestPinConfigured,
       error,
       callService,
       togglePin,
@@ -668,6 +769,11 @@ export function useHomeAssistant(): UseHomeAssistantState {
       saveAutomation,
       deleteAutomation,
       dismissSuggestion,
+      setHouseMode,
+      setKioskIdleMinutes,
+      setGuestMode,
+      setGuestPin,
+      unlockGuestMode,
     }),
     [
       loading,
@@ -686,6 +792,10 @@ export function useHomeAssistant(): UseHomeAssistantState {
       panelPath,
       introSeen,
       theme,
+      houseMode,
+      kioskIdleMinutes,
+      guestMode,
+      guestPinConfigured,
       error,
       callService,
       togglePin,
@@ -698,6 +808,11 @@ export function useHomeAssistant(): UseHomeAssistantState {
       saveAutomation,
       deleteAutomation,
       dismissSuggestion,
+      setHouseMode,
+      setKioskIdleMinutes,
+      setGuestMode,
+      setGuestPin,
+      unlockGuestMode,
     ],
   );
 }

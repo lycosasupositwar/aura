@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CloudSun, Inbox, SlidersHorizontal, Sparkles, Wifi, WifiOff } from 'lucide-react';
+import { CloudSun, Inbox, Lock, Monitor, SlidersHorizontal, Sparkles, Wifi, WifiOff } from 'lucide-react';
 import type { HAEntity } from '../schemas/ha';
 import { clampNumber, isServicePerson } from '../utils/security';
 
@@ -10,8 +10,11 @@ interface HeaderProps {
   connected: boolean;
   pendingInboxCount: number;
   editMode: boolean;
+  guestMode: boolean;
   onToggleEditMode: () => void;
   onOpenSettings: () => void;
+  onEnterScreensaver: () => void;
+  onExitGuestMode: () => void;
 }
 
 function getGreeting(hour: number): string {
@@ -46,8 +49,11 @@ export function Header({
   connected,
   pendingInboxCount,
   editMode,
+  guestMode,
   onToggleEditMode,
   onOpenSettings,
+  onEnterScreensaver,
+  onExitGuestMode,
 }: HeaderProps) {
   const [now, setNow] = useState(() => new Date());
 
@@ -99,35 +105,59 @@ export function Header({
         </div>
 
         <div className="flex shrink-0 items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onToggleEditMode}
-            className={`glass-pill flex h-10 items-center gap-2 px-3 text-sm font-medium transition active:scale-95 ${
-              editMode
-                ? 'bg-amber-500/15 text-amber-800 ring-2 ring-amber-400/70 dark:text-amber-200'
-                : 'hover:bg-white/90 dark:hover:bg-slate-800/80'
-            }`}
-            aria-pressed={editMode}
-            aria-label={editMode ? 'Terminer l’organisation' : 'Organiser le dashboard'}
-          >
-            <SlidersHorizontal className="h-4 w-4" />
-            <span className="hidden sm:inline">{editMode ? 'Terminé' : 'Organiser'}</span>
-          </button>
+          {guestMode ? (
+            <button
+              type="button"
+              onClick={onExitGuestMode}
+              className="glass-pill flex h-10 items-center gap-2 bg-indigo-500/15 px-3.5 text-xs font-semibold text-indigo-800 ring-1 ring-indigo-400/40 transition hover:bg-indigo-500/25 active:scale-95 dark:text-indigo-200"
+              aria-label="Quitter le mode Invité"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              <span>Mode Invité</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onEnterScreensaver}
+                className="glass-pill flex h-10 w-10 items-center justify-center text-slate-700 transition hover:bg-white/90 active:scale-95 dark:text-slate-200 dark:hover:bg-slate-800/80"
+                aria-label="Mode veille tablette"
+                title="Mode veille"
+              >
+                <Monitor className="h-4 w-4" />
+              </button>
 
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="glass-pill relative flex h-10 items-center gap-2 px-3 text-sm font-medium transition hover:bg-white/90 active:scale-95 dark:hover:bg-slate-800/80"
-            aria-label="Ouvrir les paramètres et l'Inbox"
-          >
-            <Inbox className="h-4 w-4" />
-            <span className="hidden sm:inline">Paramètres</span>
-            {pendingInboxCount > 0 && (
-              <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-white shadow-sm">
-                {pendingInboxCount}
-              </span>
-            )}
-          </button>
+              <button
+                type="button"
+                onClick={onToggleEditMode}
+                className={`glass-pill flex h-10 items-center gap-2 px-3 text-sm font-medium transition active:scale-95 ${
+                  editMode
+                    ? 'bg-amber-500/15 text-amber-800 ring-2 ring-amber-400/70 dark:text-amber-200'
+                    : 'hover:bg-white/90 dark:hover:bg-slate-800/80'
+                }`}
+                aria-pressed={editMode}
+                aria-label={editMode ? 'Terminer l’organisation' : 'Organiser le dashboard'}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                <span className="hidden sm:inline">{editMode ? 'Terminé' : 'Organiser'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="glass-pill relative flex h-10 items-center gap-2 px-3 text-sm font-medium transition hover:bg-white/90 active:scale-95 dark:hover:bg-slate-800/80"
+                aria-label="Ouvrir les paramètres et l'Inbox"
+              >
+                <Inbox className="h-4 w-4" />
+                <span className="hidden sm:inline">Paramètres</span>
+                {pendingInboxCount > 0 && (
+                  <span className="flex h-5 min-w-[20px] items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold text-white shadow-sm">
+                    {pendingInboxCount}
+                  </span>
+                )}
+              </button>
+            </>
+          )}
         </div>
       </div>
 

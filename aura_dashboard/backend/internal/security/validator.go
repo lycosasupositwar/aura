@@ -16,6 +16,7 @@ var (
 	auraAutomationIDRegex = regexp.MustCompile(`^aura_[a-z0-9_]{4,48}$`)
 	triggerTimeRegex      = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 	suggestionKeyRegex    = regexp.MustCompile(`^[a-z0-9_.|:-]{1,160}$`)
+	guestPINRegex         = regexp.MustCompile(`^[0-9]{4,8}$`)
 )
 
 var validWeekdays = map[string]struct{}{
@@ -362,6 +363,21 @@ func IsValidTheme(theme string) bool {
 	default:
 		return false
 	}
+}
+
+// IsValidHouseMode validates the selected house scenario mode.
+func IsValidHouseMode(mode string) bool {
+	switch mode {
+	case "home", "away", "night", "vacation":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsValidGuestPIN validates an optional 4 to 8 digit numeric PIN for Guest Mode exit.
+func IsValidGuestPIN(pin string) bool {
+	return guestPINRegex.MatchString(pin)
 }
 
 // IsValidCustomType validates user-assigned card natures (custom_type).

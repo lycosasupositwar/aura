@@ -269,3 +269,65 @@ export function extractEnergySummary(entities: HAEntity[]): EnergySummary | null
     powerSparkline,
   };
 }
+
+export interface EnergyCoachAdvice {
+  tone: 'good' | 'warn' | 'critical';
+  headline: string;
+  detail: string;
+  ctaLabel?: string;
+}
+
+/**
+ * Generates actionable energy-saving recommendations by correlating Linky
+ * tariffs (Tempo / HC-HP) and live solar surplus with household appliances.
+ */
+export function computeEnergyCoachAdvice(
+  summary: EnergySummary | null,
+): EnergyCoachAdvice | null {
+  if (!summary) return null;
+
+  const surplusW =
+    summary.gridExportW !== null && summary.gridExportW >= 600
+      ? summary.gridExportW
+      : summary.solarW !== null && summary.homeW !== null
+        ? summary.solarW - summary.homeW
+        : 0;
+
+  if (summary.tariffTone === 'red') {
+    return {
+      tone: 'critical',
+      headline: 'Jour Tempo Rouge — différez vos cycles',
+      detail: 'Privilégiez le départ différé ou attendez les heures creuses (22h–06h).',
+      ctaLabel: 'Programmer',
+    };
+  }
+
+  if (surplusW >= 600) {
+    return {
+      tone: 'good',
+      headline: `Surplus solaire (+${formatWatts(surplusW)})`,
+      detail: 'Moment idéal pour lancer lave-linge, lave-vaisselle ou recharge.',
+      ctaLabel: 'Ouvrir options',
+    };
+  }
+
+  if (summary.tariffTone === 'hc') {
+    return {
+      tone: 'good',
+      headline: 'Heures Creuses actives',
+      detail: 'Tarif optimal : lancez vos appareils énergivores maintenant.',
+      ctaLabel: 'Voir appareil',
+    };
+  }
+
+  if (summary.tariffTone === 'hp') {
+    return {
+      tone: 'warn',
+      headline: 'Heures Pleines en cours',
+      detail: 'Utilisez le départ différé pour décaler les cycles en heures creuses.',
+      ctaLabel: 'Différer',
+    };
+  }
+
+  return null;
+}

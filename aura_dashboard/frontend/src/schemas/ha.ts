@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const ThemeModeSchema = z.enum(['light', 'dark', 'auto']);
 export type ThemeMode = z.infer<typeof ThemeModeSchema>;
 
+export const HouseModeSchema = z.enum(['home', 'away', 'night', 'vacation']);
+export type HouseMode = z.infer<typeof HouseModeSchema>;
+
 export const EntityDomainSchema = z.enum([
   'light',
   'switch',
@@ -256,6 +259,10 @@ export const BootstrapResponseSchema = z.object({
   entities: z.array(HAEntitySchema),
   preferences: z.array(EntityPreferenceSchema),
   theme: ThemeModeSchema,
+  house_mode: HouseModeSchema.default('home'),
+  kiosk_idle_minutes: z.number().int().min(0).max(60).default(0),
+  guest_mode: z.boolean().default(false),
+  guest_pin_configured: z.boolean().default(false),
   scores: z.array(ContextualScoreSchema),
   learning: LearningStatusSchema.default(EMPTY_LEARNING_STATUS),
   automation_suggestions: z.array(AutomationSuggestionSchema).default([]),

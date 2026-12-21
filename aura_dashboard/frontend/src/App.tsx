@@ -16,12 +16,18 @@ import { AlarmControlModal } from './components/AlarmControlModal';
 import { ApplianceOptionsModal } from './components/ApplianceOptionsModal';
 import { AutomationModal } from './components/AutomationModal';
 import { AutomationsPanel } from './components/AutomationsPanel';
+import { HouseModesBar } from './components/HouseModesBar';
+import { AnomalyBanner } from './components/AnomalyBanner';
+import { AmbientScreensaver } from './components/AmbientScreensaver';
+import { GuestUnlockModal } from './components/GuestUnlockModal';
 import { EntityTypeModal } from './components/EntityTypeModal';
 import { InboxDrawer } from './components/InboxDrawer';
 import { AuroraIntro } from './components/AuroraIntro';
-import type { AutomationDraft, HAArea, HAEntity } from './schemas/ha';
-import { isNoiseEntity, detectConsolePlatform } from './utils/security';
+import type { AutomationDraft, HAArea, HAEntity, HouseMode } from './schemas/ha';
+import { isGarageEntity, isNoiseEntity, detectConsolePlatform } from './utils/security';
 import { buildEntitySensorLinks } from './utils/entityLinks';
+import { extractEnergySummary } from './utils/energy';
+import { detectAnomalies, type AnomalyAlert } from './utils/anomalies';
 import {
   extractSmartAppliances,
   getGroupedApplianceEntityIds,
@@ -67,6 +73,9 @@ export default function App() {
   const [automationDraft, setAutomationDraft] = useState<AutomationDraft | null>(null);
   const [typePickerEntityId, setTypePickerEntityId] = useState<string | null>(null);
   const [replayIntro, setReplayIntro] = useState(false);
+  const [screensaverOpen, setScreensaverOpen] = useState(false);
+  const [guestUnlockOpen, setGuestUnlockOpen] = useState(false);
+  const [dismissedAnomalyIds, setDismissedAnomalyIds] = useState<string[]>([]);
   const [hour, setHour] = useState(() => new Date().getHours());
 
   useEffect(() => {
@@ -80,6 +89,34 @@ export default function App() {
     const shouldDark = ha.theme === 'dark' || (ha.theme === 'auto' && isNight);
     root.classList.toggle('dark', shouldDark);
   }, [ha.theme, hour]);
+
+  // Ambient Kiosk auto-screensaver after configured idle timeout.
+  useEffect(() => {
+    if (ha.loading || ha.kioskIdleMinutes <= 0 || screensaverOpen) return;
+    let timer: number | undefined;
+    const resetTimer = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        setScreensaverOpen(true);
+      }, ha.kioskIdleMinutes * 60_000);
+    };
+    const events: Array<keyof WindowEventMap> = [
+      'pointerdown',
+      'keydown',
+      'touchstart',
+      'wheel',
+    ];
+    for (const ev of events) {
+      window.addEventListener(ev, resetTimer, { passive: true });
+    }
+    resetTimer();
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      for (const ev of events) {
+        window.removeEventListener(ev, resetTimer);
+      }
+    };
+  }, [ha.loading, ha.kioskIdleMinutes, screensaverOpen]);
 
   const visibleEntities = useMemo(
     () =>
@@ -109,11 +146,20 @@ export default function App() {
 
   const controllableEntities = useMemo(
     () =>
-      visibleEntities.filter(
-        (e) =>
-          CONTROLLABLE_DOMAINS.has(e.domain) && !applianceMemberIds.has(e.entity_id),
-      ),
-    [visibleEntities, applianceMemberIds],
+      visibleEntities.filter((e) => {
+        if (!CONTROLLABLE_DOMAINS.has(e.domain)) return false;
+        if (applianceMemberIds.has(e.entity_id)) return false;
+        if (ha.guestMode) {
+          if (e.domain === 'alarm_control_panel' || e.domain === 'lock') return false;
+          const areaName = areaNameById.get(e.area_id);
+          const customType = ha.preferences[e.entity_id]?.custom_type ?? '';
+          if (customType === 'garage' || (customType === '' && isGarageEntity(e, areaName))) {
+            return false;
+          }
+        }
+        return true;
+      }),
+    [visibleEntities, applianceMemberIds, ha.guestMode, ha.preferences, areaNameById],
   );
 
   // Universal auto-linking engine: pairs actuators with their related sensors
@@ -121,6 +167,35 @@ export default function App() {
   const linkedMap = useMemo(
     () => buildEntitySensorLinks(visibleEntities, ha.areas, ha.preferences),
     [visibleEntities, ha.areas, ha.preferences],
+  );
+
+  const energySummary = useMemo(
+    () => extractEnergySummary(visibleEntities),
+    [visibleEntities],
+  );
+
+  const activeAnomalies = useMemo(
+    () =>
+      ha.guestMode
+        ? []
+        : detectAnomalies(
+            visibleEntities,
+            ha.areas,
+            ha.preferences,
+            linkedMap,
+            energySummary,
+            hour,
+          ).filter((a) => !dismissedAnomalyIds.includes(a.id)),
+    [
+      ha.guestMode,
+      visibleEntities,
+      ha.areas,
+      ha.preferences,
+      linkedMap,
+      energySummary,
+      hour,
+      dismissedAnomalyIds,
+    ],
   );
 
   const weatherEntity = useMemo(
@@ -365,6 +440,69 @@ export default function App() {
     await Promise.all(lights.map((l) => ha.callService(l.domain, service, l.entity_id)));
   };
 
+  const handleSelectHouseMode = async (mode: HouseMode): Promise<string | null> => {
+    await ha.setHouseMode(mode);
+    const activeLightTargets = visibleEntities.filter(
+      (e) =>
+        (e.domain === 'light' || ha.preferences[e.entity_id]?.custom_type === 'light') &&
+        e.state === 'on',
+    );
+    const climates = visibleEntities.filter((e) => e.domain === 'climate');
+
+    if (mode === 'home') {
+      return 'Mode Maison activé';
+    }
+
+    if (mode === 'away' || mode === 'vacation') {
+      await Promise.all(
+        activeLightTargets.map((l) => ha.callService(l.domain, 'turn_off', l.entity_id)),
+      );
+      if (climates.length > 0) {
+        const ecoTemp = mode === 'vacation' ? 15 : 17;
+        await Promise.all(
+          climates.map((c) =>
+            ha.callService('climate', 'set_temperature', c.entity_id, {
+              temperature: ecoTemp,
+            }),
+          ),
+        );
+      }
+      if (alarmEntity && alarmEntity.state === 'disarmed') {
+        setSelectedAlarmId(alarmEntity.entity_id);
+      }
+      return mode === 'vacation'
+        ? `${activeLightTargets.length} lumière(s) coupée(s) · Éco 15.0°`
+        : `${activeLightTargets.length} lumière(s) coupée(s) · Éco 17.0°`;
+    }
+
+    // mode === 'night'
+    await Promise.all(
+      activeLightTargets.map((l) => ha.callService(l.domain, 'turn_off', l.entity_id)),
+    );
+    if (alarmEntity && alarmEntity.state === 'disarmed') {
+      setSelectedAlarmId(alarmEntity.entity_id);
+    }
+    return `Mode Nuit · ${activeLightTargets.length} lumière(s) coupée(s)`;
+  };
+
+  const handleFixAnomaly = async (alert: AnomalyAlert) => {
+    if (!alert.targetEntities || alert.targetEntities.length === 0) return;
+    await Promise.all(
+      alert.targetEntities.map((t) =>
+        ha.callService(t.domain, t.service, t.entityId, t.data),
+      ),
+    );
+    setDismissedAnomalyIds((prev) => [...prev, alert.id]);
+  };
+
+  const handleExitGuestMode = () => {
+    if (ha.guestPinConfigured) {
+      setGuestUnlockOpen(true);
+    } else {
+      void ha.setGuestMode(false);
+    }
+  };
+
   const renderControlGrid = (list: HAEntity[], emptyMessage: string) => {
     if (list.length === 0) {
       return (
@@ -422,9 +560,12 @@ export default function App() {
           demoMode={ha.demoMode}
           connected={ha.connected}
           pendingInboxCount={ha.inbox.length}
-          editMode={editMode}
+          editMode={ha.guestMode ? false : editMode}
+          guestMode={ha.guestMode}
           onToggleEditMode={() => setEditMode((v) => !v)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onEnterScreensaver={() => setScreensaverOpen(true)}
+          onExitGuestMode={handleExitGuestMode}
         />
 
         <NavigationBar
@@ -458,13 +599,26 @@ export default function App() {
           </section>
         ) : activeTab === 'today' ? (
           <>
+            {!ha.guestMode && (
+              <HouseModesBar
+                activeMode={ha.houseMode}
+                onSelectMode={handleSelectHouseMode}
+              />
+            )}
+
+            <AnomalyBanner
+              alerts={activeAnomalies}
+              onFix={handleFixAnomaly}
+              onDismiss={(id) => setDismissedAnomalyIds((prev) => [...prev, id])}
+            />
+
             <DynamicCapsules
-              alarmEntity={alarmEntity}
+              alarmEntity={ha.guestMode ? undefined : alarmEntity}
               activeLights={activeLights}
               openOpenings={openOpenings}
-              lowBatteries={lowBatteries}
+              lowBatteries={ha.guestMode ? [] : lowBatteries}
               activeAppliances={activeAppliances}
-              pendingInbox={ha.inbox}
+              pendingInbox={ha.guestMode ? [] : ha.inbox}
               onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
               onSelectCapsule={setActiveCapsule}
               onOpenInbox={() => setSettingsOpen(true)}
@@ -472,17 +626,19 @@ export default function App() {
 
             <ScenesBar entities={scenesAndButtons} onCallService={ha.callService} />
 
-            <EcosystemHub
-              ecosystem={ha.ecosystem}
-              entities={visibleEntities}
-              preferences={ha.preferences}
-              appliances={appliances}
-              linkedMap={linkedMap}
-              demoMode={ha.demoMode}
-              onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
-              onOpenApplianceOptions={(app) => setSelectedApplianceKey(app.key)}
-              onCallService={ha.callService}
-            />
+            {!ha.guestMode && (
+              <EcosystemHub
+                ecosystem={ha.ecosystem}
+                entities={visibleEntities}
+                preferences={ha.preferences}
+                appliances={appliances}
+                linkedMap={linkedMap}
+                demoMode={ha.demoMode}
+                onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
+                onOpenApplianceOptions={(app) => setSelectedApplianceKey(app.key)}
+                onCallService={ha.callService}
+              />
+            )}
 
             {homeCommandEntities.length > 0 && (
               <section className="space-y-3" aria-label="Commandes rapides">
@@ -537,26 +693,28 @@ export default function App() {
               onToggleHide={ha.toggleHide}
             />
 
-            <AutomationsPanel
-              suggestions={ha.automationSuggestions}
-              automations={ha.automations}
-              entities={controllableEntities}
-              onOpenDraft={setAutomationDraft}
-              onToggleEnabled={(auto) =>
-                ha.saveAutomation({
-                  id: auto.id,
-                  alias: auto.alias,
-                  entity_id: auto.entity_id,
-                  action_type: auto.action_type,
-                  trigger_time: auto.trigger_time,
-                  weekdays: auto.weekdays,
-                  only_if_home: auto.only_if_home,
-                  enabled: !auto.enabled,
-                  source_key: auto.source_key,
-                }).then(() => undefined)
-              }
-              onDismissSuggestion={ha.dismissSuggestion}
-            />
+            {!ha.guestMode && (
+              <AutomationsPanel
+                suggestions={ha.automationSuggestions}
+                automations={ha.automations}
+                entities={controllableEntities}
+                onOpenDraft={setAutomationDraft}
+                onToggleEnabled={(auto) =>
+                  ha.saveAutomation({
+                    id: auto.id,
+                    alias: auto.alias,
+                    entity_id: auto.entity_id,
+                    action_type: auto.action_type,
+                    trigger_time: auto.trigger_time,
+                    weekdays: auto.weekdays,
+                    only_if_home: auto.only_if_home,
+                    enabled: !auto.enabled,
+                    source_key: auto.source_key,
+                  }).then(() => undefined)
+                }
+                onDismissSuggestion={ha.dismissSuggestion}
+              />
+            )}
           </>
         ) : activeTab === 'lights' ? (
           <section className="space-y-4" aria-label="Toutes les lumières">
@@ -675,22 +833,46 @@ export default function App() {
       />
 
       <InboxDrawer
-        open={settingsOpen}
+        open={settingsOpen && !ha.guestMode}
         inbox={ha.inbox}
         quarantinedCount={ha.quarantinedCount}
         learning={ha.learning}
         panelPath={ha.panelPath}
         theme={ha.theme}
         editMode={editMode}
+        kioskIdleMinutes={ha.kioskIdleMinutes}
+        guestMode={ha.guestMode}
+        guestPinConfigured={ha.guestPinConfigured}
         onClose={() => setSettingsOpen(false)}
         onThemeChange={ha.setTheme}
         onToggleEditMode={() => setEditMode((v) => !v)}
+        onKioskIdleChange={ha.setKioskIdleMinutes}
+        onEnterScreensaver={() => setScreensaverOpen(true)}
+        onActivateGuestMode={async () => {
+          setEditMode(false);
+          await ha.setGuestMode(true);
+        }}
+        onSaveGuestPin={ha.setGuestPin}
         onInboxAction={ha.handleInboxAction}
         onResetLearning={ha.resetLearning}
         onReplayIntro={() => {
           setSettingsOpen(false);
           setReplayIntro(true);
         }}
+      />
+
+      <AmbientScreensaver
+        open={screensaverOpen}
+        weatherEntity={weatherEntity}
+        energySummary={energySummary}
+        topAlert={activeAnomalies[0]}
+        onWake={() => setScreensaverOpen(false)}
+      />
+
+      <GuestUnlockModal
+        open={guestUnlockOpen}
+        onUnlock={ha.unlockGuestMode}
+        onClose={() => setGuestUnlockOpen(false)}
       />
 
       {(!ha.introSeen || replayIntro) && (

@@ -5,15 +5,24 @@ import {
   BatteryCharging,
   BatteryFull,
   Home,
+  Sparkles,
   Sun,
   UtilityPole,
   Zap,
 } from 'lucide-react';
 import { Area, AreaChart, ResponsiveContainer } from 'recharts';
-import { formatKwh, formatWatts, type EnergySummary } from '../utils/energy';
+import {
+  computeEnergyCoachAdvice,
+  formatKwh,
+  formatWatts,
+  type EnergySummary,
+} from '../utils/energy';
+import type { SmartApplianceSummary } from '../utils/appliances';
 
 interface EnergyHubCardProps {
   summary: EnergySummary;
+  primaryAppliance?: SmartApplianceSummary;
+  onOpenApplianceOptions?: (appliance: SmartApplianceSummary) => void;
 }
 
 const TARIFF_STYLES: Record<EnergySummary['tariffTone'], string> = {
@@ -25,7 +34,11 @@ const TARIFF_STYLES: Record<EnergySummary['tariffTone'], string> = {
   neutral: 'bg-slate-500/15 text-slate-700 dark:text-slate-300',
 };
 
-export function EnergyHubCard({ summary }: EnergyHubCardProps) {
+export function EnergyHubCard({
+  summary,
+  primaryAppliance,
+  onOpenApplianceOptions,
+}: EnergyHubCardProps) {
   const {
     isLinky,
     hasSolar,
@@ -61,6 +74,7 @@ export function EnergyHubCard({ summary }: EnergyHubCardProps) {
       : 'Énergie Maison';
 
   const sparkData = powerSparkline.map((v, i) => ({ i, v }));
+  const coach = computeEnergyCoachAdvice(summary);
 
   return (
     <motion.article
@@ -213,6 +227,36 @@ export function EnergyHubCard({ summary }: EnergyHubCardProps) {
           </p>
         </div>
       </div>
+
+      {/* Coach Énergie (Linky / Tempo / Surplus solaire <-> Électroménager) */}
+      {coach && (
+        <div
+          className={`relative flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-xs ${
+            coach.tone === 'critical'
+              ? 'border-rose-400/50 bg-rose-500/12 text-rose-800 dark:text-rose-200'
+              : coach.tone === 'good'
+                ? 'border-emerald-400/50 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                : 'border-amber-400/50 bg-amber-500/12 text-amber-800 dark:text-amber-200'
+          }`}
+        >
+          <div className="flex min-w-0 items-start gap-2">
+            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <div className="min-w-0">
+              <p className="font-semibold leading-snug">{coach.headline}</p>
+              <p className="text-[11px] opacity-85">{coach.detail}</p>
+            </div>
+          </div>
+          {coach.ctaLabel && primaryAppliance && onOpenApplianceOptions && (
+            <button
+              type="button"
+              onClick={() => onOpenApplianceOptions(primaryAppliance)}
+              className="shrink-0 rounded-xl bg-white/85 px-2.5 py-1.5 text-[11px] font-semibold text-slate-900 shadow-sm transition hover:bg-white active:scale-95 dark:bg-slate-900/80 dark:text-white"
+            >
+              {coach.ctaLabel}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Sparkline footer */}
       {sparkData.length > 1 && (

@@ -196,7 +196,13 @@ export function EcosystemHub({
           )}
 
           {/* Linky, Solar PV & Home Battery Flow Hub */}
-          {energySummary && <EnergyHubCard summary={energySummary} />}
+          {energySummary && (
+            <EnergyHubCard
+              summary={energySummary}
+              primaryAppliance={appliances[0]}
+              onOpenApplianceOptions={onOpenApplianceOptions}
+            />
+          )}
 
           {/* Network Protection (AdGuard / Pi-hole) */}
           {capabilities.has_network_protection && netSwitch && (

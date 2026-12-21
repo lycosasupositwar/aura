@@ -64,6 +64,10 @@ Dans Aura Dashboard, ouvrez **Paramètres & Inbox → Démarrage & Accès direct
   - **Électroménager connecté** : **ConnectLife** (Hisense, Gorenje, Asko), **Home Connect** (Bosch/Siemens/Neff), **LG ThinQ**, **Miele**, **SmartThings**, **Whirlpool** et **Haier hOn** — toutes les sous-entités (prélavage, vapeur, essorage, départ différé, etc.) sont regroupées derrière le bouton **Options (N)** pour garder des grilles épurées.
   - **Gaming & Internet** : cartes dédiées pour **Xbox**, **PlayStation / PSN**, **Nintendo**, **Steam** et les box **Freebox**, **Orange**, **Sosh**, **Bbox**, **SFR**, **Starlink**.
 - **Auto-découverte & Quarantaine douce (Inbox)** : écoute temps réel de `entity_registry_updated` et `device_registry_updated`. Les entités techniques (`RSSI`, `linkquality`, `child_lock`, `scale_protection`, `update`, `diagnostic`/`config`) sont isolées silencieusement.
+- **Modes de la maison en 1 tap** : **Maison / Absent / Nuit / Vacances** avec extinction automatique des lumières, consigne chauffage éco (`17.0°` / `15.0°`) et proposition d’armement **Alarmo**.
+- **Alertes proactives & détection d’anomalies** : porte de garage restée ouverte (> 15 min ou la nuit), fenêtre ouverte avec chauffage actif dans la même pièce, lumières allumées alors que personne n’est présent, charge élevée ou alerte **Tempo Rouge** — avec bouton de correction en 1 tap.
+- **Coach Énergie (Linky / Tempo / Solaire ↔ Électroménager)** : recommandations automatiques en direct dans la carte énergie (surplus solaire, Heures Creuses, Tempo Rouge) avec accès rapide au départ différé de vos appareils.
+- **Mode Veille Tablette Murale (Ambient Kiosk) & Mode Invité / Enfant** : écran de veille sobre après inactivité configurable (horloge, météo, énergie, alerte critique) et mode simplifié verrouillable par **code PIN haché côté serveur** masquant alarme, serrures, garage, automatisations et réglages.
 - **Capsules dynamiques & Mode Démo intégré** : barre contextuelle des priorités (lumières allumées + *Tout éteindre*, fenêtres/portes ouvertes, batteries `< 15 %`, cycles en cours) et jeu de données complet en français testable hors Home Assistant.
 
 ---

@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   Link2,
+  Lock,
   Monitor,
   Moon,
   RotateCcw,
@@ -23,9 +24,16 @@ interface InboxDrawerProps {
   panelPath: string;
   theme: ThemeMode;
   editMode: boolean;
+  kioskIdleMinutes: number;
+  guestMode: boolean;
+  guestPinConfigured: boolean;
   onClose: () => void;
   onThemeChange: (theme: ThemeMode) => Promise<void>;
   onToggleEditMode: () => void;
+  onKioskIdleChange: (minutes: number) => Promise<void>;
+  onEnterScreensaver: () => void;
+  onActivateGuestMode: () => Promise<void>;
+  onSaveGuestPin: (pin: string) => Promise<boolean>;
   onInboxAction: (entityId: string, action: 'accept' | 'dismiss') => Promise<void>;
   onResetLearning: () => Promise<void>;
   onReplayIntro: () => void;
@@ -45,15 +53,24 @@ export function InboxDrawer({
   panelPath,
   theme,
   editMode,
+  kioskIdleMinutes,
+  guestMode,
+  guestPinConfigured,
   onClose,
   onThemeChange,
   onToggleEditMode,
+  onKioskIdleChange,
+  onEnterScreensaver,
+  onActivateGuestMode,
+  onSaveGuestPin,
   onInboxAction,
   onResetLearning,
   onReplayIntro,
 }: InboxDrawerProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [copiedTarget, setCopiedTarget] = useState<'path' | 'url' | null>(null);
+  const [pinDraft, setPinDraft] = useState('');
+  const [pinFeedback, setPinFeedback] = useState<string | null>(null);
 
   const normalizedPath = panelPath.startsWith('/') ? panelPath : `/${panelPath}`;
   const fullUrl =
@@ -261,6 +278,106 @@ export function InboxDrawer({
                   >
                     {editMode ? 'Actif' : 'Activer'}
                   </button>
+                </div>
+              </section>
+
+              {/* Ambient Kiosk & Guest Mode */}
+              <section className="space-y-3 rounded-2xl border border-white/50 bg-white/55 p-4 dark:border-white/10 dark:bg-slate-800/45">
+                <div className="flex items-center gap-2">
+                  <Monitor className="h-4 w-4 text-indigo-500" />
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Tablette murale & Mode Invité
+                  </h3>
+                </div>
+
+                <div className="space-y-2">
+                  <label
+                    htmlFor="aura-kiosk-idle"
+                    className="block text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                  >
+                    Veille ambiante automatique (inactivité)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <select
+                      id="aura-kiosk-idle"
+                      value={kioskIdleMinutes}
+                      onChange={(e) => void onKioskIdleChange(Number(e.target.value))}
+                      className="flex-1 rounded-xl border border-white/60 bg-white/80 px-3 py-2 text-xs font-semibold text-slate-800 dark:border-white/10 dark:bg-slate-900/70 dark:text-white"
+                    >
+                      <option value={0}>Désactivée</option>
+                      <option value={2}>Après 2 min</option>
+                      <option value={5}>Après 5 min</option>
+                      <option value={15}>Après 15 min</option>
+                      <option value={30}>Après 30 min</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onEnterScreensaver();
+                      }}
+                      className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white dark:bg-white dark:text-slate-900"
+                    >
+                      Tester
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2 border-t border-slate-200/60 pt-3 dark:border-white/10">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Lock className="h-3.5 w-3.5 text-indigo-500" />
+                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                        Mode Invité / Enfant
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={guestMode}
+                      onClick={() => {
+                        onClose();
+                        void onActivateGuestMode();
+                      }}
+                      className="rounded-full bg-indigo-600 px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                    >
+                      {guestMode ? 'Actif' : 'Activer'}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Masque alarme, serrures, porte de garage, automatisations et paramètres.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={pinDraft}
+                      onChange={(e) => {
+                        setPinDraft(e.target.value.replace(/\D/g, ''));
+                        setPinFeedback(null);
+                      }}
+                      placeholder={
+                        guestPinConfigured ? 'Nouveau code PIN (4–8 chiffres)' : 'Code PIN optionnel'
+                      }
+                      className="flex-1 rounded-xl border border-white/60 bg-white/80 px-3 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-slate-900/70 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await onSaveGuestPin(pinDraft);
+                        setPinFeedback(ok ? (pinDraft ? 'PIN enregistré' : 'PIN supprimé') : '4 à 8 chiffres');
+                        if (ok) setPinDraft('');
+                      }}
+                      className="shrink-0 rounded-xl bg-slate-900/10 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-900/20 dark:bg-white/10 dark:text-slate-200"
+                    >
+                      {pinDraft ? 'Enregistrer' : guestPinConfigured ? 'Effacer' : 'OK'}
+                    </button>
+                  </div>
+                  {pinFeedback && (
+                    <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-300">
+                      {pinFeedback}
+                    </p>
+                  )}
                 </div>
               </section>
 

@@ -1,11 +1,15 @@
 package api
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +62,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, demoMode bool) {
 	mux.Handle("PUT /api/automations/{id}", guard(http.HandlerFunc(h.handleUpdateAutomation)))
 	mux.Handle("DELETE /api/automations/{id}", guard(http.HandlerFunc(h.handleDeleteAutomation)))
 	mux.Handle("POST /api/automations/dismiss", guard(http.HandlerFunc(h.handleDismissSuggestion)))
+	mux.Handle("POST /api/guest/unlock", guard(http.HandlerFunc(h.handleGuestUnlock)))
 	mux.Handle("GET /api/camera/{entity_id}", guard(http.HandlerFunc(h.handleCameraProxy)))
 	mux.Handle("GET /api/ws", guard(http.HandlerFunc(h.handleWS)))
 }
@@ -122,23 +127,39 @@ func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 	if !security.IsValidTheme(theme) {
 		theme = "auto"
 	}
+	houseMode := settings["house_mode"]
+	if !security.IsValidHouseMode(houseMode) {
+		houseMode = "home"
+	}
+	kioskIdleMinutes := 0
+	if raw := settings["kiosk_idle_minutes"]; raw != "" {
+		if parsed, perr := strconv.Atoi(raw); perr == nil && parsed >= 0 && parsed <= 60 {
+			kioskIdleMinutes = parsed
+		}
+	}
+	guestMode := settings["guest_mode"] == "true"
+	guestPinConfigured := settings["guest_pin_hash"] != ""
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"demo_mode":         h.haClient.IsDemoMode(),
-		"ha_connected":      h.haClient.IsConnected(),
-		"areas":             h.haClient.GetAreas(),
-		"entities":          h.haClient.GetEntities(),
-		"preferences":       prefs,
-		"theme":             theme,
+		"demo_mode":              h.haClient.IsDemoMode(),
+		"ha_connected":           h.haClient.IsConnected(),
+		"areas":                  h.haClient.GetAreas(),
+		"entities":               h.haClient.GetEntities(),
+		"preferences":            prefs,
+		"theme":                  theme,
+		"house_mode":             houseMode,
+		"kiosk_idle_minutes":     kioskIdleMinutes,
+		"guest_mode":             guestMode,
+		"guest_pin_configured":   guestPinConfigured,
 		"scores":                 scores,
 		"learning":               learning,
 		"automation_suggestions": suggestions,
 		"automations":            automations,
 		"inbox":                  inbox,
-		"quarantined_count": quarantined,
-		"ecosystem":         h.haClient.BuildEcosystemProfile(),
-		"panel_path":        h.haClient.GetPanelPath(),
-		"intro_seen":        settings["intro_seen"] == "true",
+		"quarantined_count":      quarantined,
+		"ecosystem":              h.haClient.BuildEcosystemProfile(),
+		"panel_path":             h.haClient.GetPanelPath(),
+		"intro_seen":             settings["intro_seen"] == "true",
 	})
 }
 
@@ -207,13 +228,17 @@ func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request
 	}
 
 	var req struct {
-		EntityID   *string `json:"entity_id"`
-		Pinned     *bool   `json:"pinned"`
-		Hidden     *bool   `json:"hidden"`
-		SortOrder  *int    `json:"sort_order"`
-		CustomType *string `json:"custom_type"`
-		Theme      *string `json:"theme"`
-		IntroSeen  *bool   `json:"intro_seen"`
+		EntityID         *string `json:"entity_id"`
+		Pinned           *bool   `json:"pinned"`
+		Hidden           *bool   `json:"hidden"`
+		SortOrder        *int    `json:"sort_order"`
+		CustomType       *string `json:"custom_type"`
+		Theme            *string `json:"theme"`
+		HouseMode        *string `json:"house_mode"`
+		KioskIdleMinutes *int    `json:"kiosk_idle_minutes"`
+		GuestMode        *bool   `json:"guest_mode"`
+		GuestPIN         *string `json:"guest_pin"`
+		IntroSeen        *bool   `json:"intro_seen"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
@@ -238,6 +263,68 @@ func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request
 			val = "true"
 		}
 		if err := h.store.SetSetting(ctx, "intro_seen", val); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+			return
+		}
+	}
+
+	if req.HouseMode != nil {
+		if !security.IsValidHouseMode(*req.HouseMode) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid house_mode"})
+			return
+		}
+		if err := h.store.SetSetting(ctx, "house_mode", *req.HouseMode); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+			return
+		}
+	}
+
+	if req.KioskIdleMinutes != nil {
+		mins := *req.KioskIdleMinutes
+		if mins < 0 || mins > 60 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid kiosk_idle_minutes"})
+			return
+		}
+		if err := h.store.SetSetting(ctx, "kiosk_idle_minutes", strconv.Itoa(mins)); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+			return
+		}
+	}
+
+	if req.GuestPIN != nil {
+		trimmedPin := strings.TrimSpace(*req.GuestPIN)
+		if trimmedPin == "" {
+			if err := h.store.SetSetting(ctx, "guest_pin_hash", ""); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+				return
+			}
+		} else {
+			if !security.IsValidGuestPIN(trimmedPin) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "PIN must be 4 to 8 digits"})
+				return
+			}
+			sum := sha256.Sum256([]byte(trimmedPin))
+			if err := h.store.SetSetting(ctx, "guest_pin_hash", hex.EncodeToString(sum[:])); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+				return
+			}
+		}
+	}
+
+	if req.GuestMode != nil {
+		if !*req.GuestMode {
+			// When a Guest PIN is configured, disabling Guest Mode requires POST /api/guest/unlock.
+			settings, serr := h.store.GetSettings(ctx)
+			if serr == nil && settings["guest_pin_hash"] != "" {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "guest PIN required"})
+				return
+			}
+		}
+		val := "false"
+		if *req.GuestMode {
+			val = "true"
+		}
+		if err := h.store.SetSetting(ctx, "guest_mode", val); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
 			return
 		}
@@ -562,6 +649,48 @@ func (h *Handler) handleDismissSuggestion(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := h.store.DismissSuggestion(r.Context(), req.SuggestionKey); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) handleGuestUnlock(w http.ResponseWriter, r *http.Request) {
+	body, err := readLimitedJSON(w, r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	var req struct {
+		PIN string `json:"pin"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
+		return
+	}
+
+	ctx := r.Context()
+	settings, err := h.store.GetSettings(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	storedHash := settings["guest_pin_hash"]
+	if storedHash != "" {
+		pin := strings.TrimSpace(req.PIN)
+		if !security.IsValidGuestPIN(pin) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "invalid pin"})
+			return
+		}
+		sum := sha256.Sum256([]byte(pin))
+		candidateHash := hex.EncodeToString(sum[:])
+		if subtle.ConstantTimeCompare([]byte(candidateHash), []byte(storedHash)) != 1 {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "invalid pin"})
+			return
+		}
+	}
+
+	if err := h.store.SetSetting(ctx, "guest_mode", "false"); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
 		return
 	}

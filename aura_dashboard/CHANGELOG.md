@@ -1,5 +1,16 @@
 # Changelog — Aura Dashboard
 
+## 1.15.0
+- **Modes de la maison en 1 tap (`HouseModesBar.tsx`) :** bascule rapide **Maison / Absent / Nuit / Vacances** avec orchestration multi-appareils (extinction des lumières, baisse de chauffage éco `17.0°` / `15.0°`, proposition d’armement Alarmo) et persistance dans SQLite.
+- **Alertes proactives & détection d’anomalies (`anomalies.ts`, `AnomalyBanner.tsx`) :**
+  - Porte de garage ouverte > 15 min ou la nuit (action directe **Fermer**).
+  - Fenêtre ouverte + chauffage actif dans la même pièce (action **Couper chauffage**).
+  - Lumières laissées allumées alors que personne n’est présent (action **Tout éteindre**).
+  - Charge réseau élevée (≥ 6 kW) ou **Tempo Rouge** avec forte consommation (≥ 2,5 kW).
+- **Coach Énergie (`energy.ts`, `EnergyHubCard.tsx`) :** conseils intelligents croisant **Linky (Tempo / HC-HP)** et **surplus solaire** avec un raccourci direct vers les options / départ différé de votre électroménager (**ConnectLife**, etc.).
+- **Mode Veille Tablette Murale (`AmbientScreensaver.tsx`) :** écran OLED sobre (horloge géante, date, météo 1 décimale, flux solaire/Linky, alerte critique principale) avec délai d’inactivité configurable (2 à 30 min) et réveil instantané au toucher.
+- **Mode Invité / Verrouillage enfant (`GuestUnlockModal.tsx`, `handlers.go`) :** masque alarme, serrures, porte de garage, automatisations, modes maison et paramètres. Protection optionnelle par **code PIN 4–8 chiffres haché côté serveur (SHA-256 + `subtle.ConstantTimeCompare`)**, jamais exposé au navigateur ni aux logs.
+
 ## 1.14.0
 - **Suggestions & création d’automatisations natives Home Assistant (`automations.go`, `AutomationsPanel.tsx`, `AutomationModal.tsx`) :**
   - Détection automatique des habitudes récurrentes (≥ 3 occurrences sur ≥ 2 jours distincts, actions Aura et interrupteurs physiques `external.turn_on` / `external.turn_off`).
