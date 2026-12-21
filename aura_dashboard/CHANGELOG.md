@@ -1,5 +1,8 @@
 # Changelog — Aura Dashboard
 
+## 1.7.1
+- **Correctif build TypeScript (`mockData.ts`) :** ajout de la propriété obligatoire `custom_type: ''` sur les deux entrées `preferences` du Mode Démo (résout l’erreur `TS2741` lors de `npm run build`).
+
 ## 1.7.0
 - **Hub Énergie intelligent (`EnergyHubCard.tsx` & `energy.ts`) :**
   - Détection et mappage automatique **Linky / Enedis** (puissance `PAPP`/`SINSTS`, injection `SINSTI`, **tarif Tempo Bleu/Blanc/Rouge & HC/HP**), **Panneaux solaires / PV** (Enphase, SolarEdge, Fronius, Hoymiles/OpenDTU, Huawei, SMA, APsystems…) et **Batteries de stockage maison** (Powerwall, Victron, Luna2000, Zendure, EcoFlow, Marstek, Solix, IQ Battery…) sans jamais confondre avec les petites batteries de capteurs.

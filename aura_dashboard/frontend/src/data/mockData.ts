@@ -506,6 +506,7 @@ export const MOCK_BOOTSTRAP: BootstrapResponse = {
       pinned: true,
       hidden: false,
       sort_order: 0,
+      custom_type: '',
       updated_at: nowIso,
     },
     {
@@ -513,6 +514,7 @@ export const MOCK_BOOTSTRAP: BootstrapResponse = {
       pinned: true,
       hidden: false,
       sort_order: 1,
+      custom_type: '',
       updated_at: nowIso,
     },
   ],
