@@ -1,0 +1,320 @@
+package api
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"aura-dashboard/internal/ha"
+	"aura-dashboard/internal/security"
+	"aura-dashboard/internal/storage"
+
+	"github.com/gorilla/websocket"
+)
+
+const maxJSONBodyBytes = 64 * 1024
+
+type Handler struct {
+	store    *storage.Store
+	haClient *ha.Client
+	logger   *slog.Logger
+	upgrader websocket.Upgrader
+}
+
+func NewHandler(store *storage.Store, haClient *ha.Client, logger *slog.Logger) *Handler {
+	return &Handler{
+		store:    store,
+		haClient: haClient,
+		logger:   logger,
+		upgrader: websocket.Upgrader{
+			ReadBufferSize:  1024,
+			WriteBufferSize: 1024,
+			CheckOrigin:     security.CheckWSOrigin,
+		},
+	}
+}
+
+func (h *Handler) RegisterRoutes(mux *http.ServeMux, demoMode bool) {
+	guard := security.RequireIngressOrDemo(demoMode)
+
+	// Lightweight health probe (no sensitive data).
+	mux.HandleFunc("GET /api/health", h.handleHealth)
+
+	// Protected API endpoints (Ingress + Origin verification).
+	mux.Handle("GET /api/bootstrap", guard(http.HandlerFunc(h.handleBootstrap)))
+	mux.Handle("POST /api/services/{domain}/{service}", guard(http.HandlerFunc(h.handleServiceCall)))
+	mux.Handle("GET /api/preferences", guard(http.HandlerFunc(h.handleGetPreferences)))
+	mux.Handle("PUT /api/preferences", guard(http.HandlerFunc(h.handleUpdatePreferences)))
+	mux.Handle("GET /api/usage/scores", guard(http.HandlerFunc(h.handleGetScores)))
+	mux.Handle("POST /api/usage/reset", guard(http.HandlerFunc(h.handleResetUsage)))
+	mux.Handle("GET /api/inbox", guard(http.HandlerFunc(h.handleGetInbox)))
+	mux.Handle("POST /api/inbox/{action}", guard(http.HandlerFunc(h.handleInboxAction)))
+	mux.Handle("GET /api/ws", guard(http.HandlerFunc(h.handleWS)))
+}
+
+func (h *Handler) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":       "ok",
+		"demo_mode":    h.haClient.IsDemoMode(),
+		"ha_connected": h.haClient.IsConnected(),
+	})
+}
+
+func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	prefs, err := h.store.GetPreferences(ctx)
+	if err != nil {
+		h.logger.Error("get preferences failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	settings, err := h.store.GetSettings(ctx)
+	if err != nil {
+		h.logger.Error("get settings failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	scores, err := h.store.GetContextualScores(ctx, time.Now(), 12)
+	if err != nil {
+		h.logger.Error("get scores failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	inbox, err := h.store.GetPendingInbox(ctx)
+	if err != nil {
+		h.logger.Error("get inbox failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	quarantined, err := h.store.GetQuarantinedCount(ctx)
+	if err != nil {
+		quarantined = 0
+	}
+
+	theme := settings["theme"]
+	if !security.IsValidTheme(theme) {
+		theme = "auto"
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"demo_mode":         h.haClient.IsDemoMode(),
+		"ha_connected":      h.haClient.IsConnected(),
+		"areas":             h.haClient.GetAreas(),
+		"entities":          h.haClient.GetEntities(),
+		"preferences":       prefs,
+		"theme":             theme,
+		"scores":            scores,
+		"inbox":             inbox,
+		"quarantined_count": quarantined,
+	})
+}
+
+func (h *Handler) handleServiceCall(w http.ResponseWriter, r *http.Request) {
+	domain := r.PathValue("domain")
+	service := r.PathValue("service")
+
+	body, err := readLimitedJSON(w, r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	var payload map[string]any
+	if err := json.Unmarshal(body, &payload); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
+		return
+	}
+
+	entityID, _ := payload["entity_id"].(string)
+	if err := security.ValidateServiceCall(domain, service, entityID); err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		return
+	}
+
+	if err := h.haClient.CallService(r.Context(), domain, service, entityID, payload); err != nil {
+		h.logger.Warn("service call rejected or failed", "domain", domain, "service", service, "entity_id", entityID, "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "service call failed"})
+		return
+	}
+
+	if err := h.store.RecordUsage(r.Context(), entityID, domain+"."+service, time.Now()); err != nil {
+		h.logger.Warn("failed to record usage", "err", err)
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) handleGetPreferences(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	prefs, err := h.store.GetPreferences(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	settings, err := h.store.GetSettings(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	theme := settings["theme"]
+	if !security.IsValidTheme(theme) {
+		theme = "auto"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"preferences": prefs,
+		"theme":       theme,
+	})
+}
+
+func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request) {
+	body, err := readLimitedJSON(w, r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	var req struct {
+		EntityID  *string `json:"entity_id"`
+		Pinned    *bool   `json:"pinned"`
+		Hidden    *bool   `json:"hidden"`
+		SortOrder *int    `json:"sort_order"`
+		Theme     *string `json:"theme"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
+		return
+	}
+
+	ctx := r.Context()
+	if req.Theme != nil {
+		if !security.IsValidTheme(*req.Theme) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid theme"})
+			return
+		}
+		if err := h.store.SetSetting(ctx, "theme", *req.Theme); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+			return
+		}
+	}
+
+	if req.EntityID != nil {
+		if err := security.ValidateEntityID(*req.EntityID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		pinned := false
+		if req.Pinned != nil {
+			pinned = *req.Pinned
+		}
+		hidden := false
+		if req.Hidden != nil {
+			hidden = *req.Hidden
+		}
+		sortOrder := 0
+		if req.SortOrder != nil {
+			sortOrder = *req.SortOrder
+		}
+		if err := h.store.UpsertEntityPreference(ctx, *req.EntityID, pinned, hidden, sortOrder); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+			return
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) handleGetScores(w http.ResponseWriter, r *http.Request) {
+	scores, err := h.store.GetContextualScores(r.Context(), time.Now(), 12)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"scores": scores})
+}
+
+func (h *Handler) handleResetUsage(w http.ResponseWriter, r *http.Request) {
+	if err := h.store.ResetUsage(r.Context()); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) handleGetInbox(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	items, err := h.store.GetPendingInbox(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	quarantined, _ := h.store.GetQuarantinedCount(ctx)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"inbox":             items,
+		"quarantined_count": quarantined,
+	})
+}
+
+func (h *Handler) handleInboxAction(w http.ResponseWriter, r *http.Request) {
+	action := r.PathValue("action")
+	var status string
+	switch action {
+	case "accept":
+		status = "accepted"
+	case "dismiss":
+		status = "dismissed"
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid inbox action"})
+		return
+	}
+
+	body, err := readLimitedJSON(w, r)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	var req struct {
+		EntityID string `json:"entity_id"`
+	}
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
+		return
+	}
+	if err := security.ValidateEntityID(req.EntityID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	if err := h.store.UpdateInboxStatus(r.Context(), req.EntityID, status); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	if status == "dismissed" {
+		_ = h.store.UpsertEntityPreference(r.Context(), req.EntityID, false, true, 0)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) handleWS(w http.ResponseWriter, r *http.Request) {
+	conn, err := h.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	h.haClient.RegisterWS(conn)
+}
+
+func readLimitedJSON(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	defer r.Body.Close()
+	return io.ReadAll(r.Body)
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
