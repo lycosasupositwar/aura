@@ -24,8 +24,8 @@
 | Fichier | Usage | Format recommandé |
 |---|---|---|
 | [`docs/logo.svg`](docs/logo.svg) | Emblème vectoriel officiel (web, GitHub, docs, avatars). | SVG scalable |
-| [`docs/icon.jpg`](docs/icon.jpg) | Icône carrée de l’add-on (convertir en `aura_dashboard/icon.png` pour Supervisor). | 1:1 (256×256 ou 512×512) |
-| [`docs/logo.jpg`](docs/logo.jpg) | Logo horizontal officiel (convertir en `aura_dashboard/logo.png` pour Supervisor). | Horizontal (fond `#0B1120`) |
+| [`aura_dashboard/icon.png`](aura_dashboard/icon.png) | Icône carrée officielle dans Home Assistant Supervisor (prête à l’emploi). | PNG 512×512 |
+| [`aura_dashboard/logo.png`](aura_dashboard/logo.png) | Logo horizontal officiel dans la boutique Home Assistant (prêt à l’emploi). | PNG 1024×299 (fond `#0B1120`) |
 | [`docs/banner.jpg`](docs/banner.jpg) | Bannière d’en-tête du `README.md` GitHub et réseaux. | JPG 16:9 |
 
 ### Règles de protection & d’usage

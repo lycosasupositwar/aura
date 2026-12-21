@@ -68,14 +68,16 @@ aura/
 ├── CHARTE_GRAPHIQUE.md        # Charte graphique complète Aura Dashboard 2026
 ├── docs/
 │   ├── banner.jpg             # Bannière hero GitHub
-│   ├── icon.jpg               # Icône officielle (à exporter en aura_dashboard/icon.png)
-│   ├── logo.jpg               # Logo officiel (à exporter en aura_dashboard/logo.png)
+│   ├── icon.jpg               # Source haute résolution de l’icône
+│   ├── logo.jpg               # Source haute résolution du logo
 │   ├── logo.svg               # Emblème vectoriel officiel
 │   └── palette.svg            # Palette chromatique officielle
 └── aura_dashboard/            # Add-on Home Assistant (build local via Dockerfile)
     ├── config.yaml            # Manifeste Supervisor (sans image GHCR)
     ├── Dockerfile             # Build multi-stage Node 22 → Go 1.23 → Alpine non-root
     ├── DOCS.md                # Documentation intégrée dans Home Assistant
+    ├── icon.png               # Icône officielle 512×512 (boutique Home Assistant)
+    ├── logo.png               # Logo horizontal officiel (boutique Home Assistant)
     ├── backend/               # Serveur Go unique, proxy sécurisé, SQLite & //go:embed
     └── frontend/              # Interface React 18 / TypeScript strict / Tailwind / Zod
 ```
