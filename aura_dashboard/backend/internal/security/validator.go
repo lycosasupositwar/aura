@@ -8,9 +8,11 @@ import (
 )
 
 var (
-	entityIDRegex = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
-	areaIDRegex   = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
-	serviceRegex  = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+	entityIDRegex   = regexp.MustCompile(`^[a-z0-9_]+\.[a-z0-9_]+$`)
+	areaIDRegex     = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
+	serviceRegex    = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+	alarmCodeRegex  = regexp.MustCompile(`^[a-zA-Z0-9]{1,16}$`)
+	safeIngressPath = regexp.MustCompile(`^/(?:[a-zA-Z0-9._\-/])*$`)
 )
 
 // AllowedServices restricts service calls strictly to legitimate user control domains.
@@ -40,15 +42,15 @@ var AllowedServices = map[string]map[string]struct{}{
 		"toggle":             {},
 	},
 	"media_player": {
-		"media_play":       {},
-		"media_pause":      {},
-		"media_play_pause": {},
-		"media_next_track": {},
+		"media_play":           {},
+		"media_pause":          {},
+		"media_play_pause":     {},
+		"media_next_track":     {},
 		"media_previous_track": {},
-		"volume_set":       {},
-		"volume_mute":      {},
-		"turn_on":          {},
-		"turn_off":         {},
+		"volume_set":           {},
+		"volume_mute":          {},
+		"turn_on":              {},
+		"turn_off":             {},
 	},
 	"fan": {
 		"turn_on":        {},
@@ -67,6 +69,56 @@ var AllowedServices = map[string]map[string]struct{}{
 		"return_to_base": {},
 		"locate":         {},
 	},
+	"lawn_mower": {
+		"start_mowing": {},
+		"pause":        {},
+		"dock":         {},
+	},
+	"alarm_control_panel": {
+		"alarm_arm_home":          {},
+		"alarm_arm_away":          {},
+		"alarm_arm_night":         {},
+		"alarm_arm_vacation":      {},
+		"alarm_arm_custom_bypass": {},
+		"alarm_disarm":            {},
+	},
+	"button": {
+		"press": {},
+	},
+	"input_boolean": {
+		"turn_on":  {},
+		"turn_off": {},
+		"toggle":   {},
+	},
+	"input_select": {
+		"select_option": {},
+	},
+	"select": {
+		"select_option": {},
+	},
+	"number": {
+		"set_value": {},
+	},
+	"humidifier": {
+		"turn_on":      {},
+		"turn_off":     {},
+		"set_humidity": {},
+	},
+	"water_heater": {
+		"turn_on":         {},
+		"turn_off":        {},
+		"set_temperature": {},
+	},
+	"valve": {
+		"open_valve":         {},
+		"close_valve":        {},
+		"stop_valve":         {},
+		"set_valve_position": {},
+	},
+	"siren": {
+		"turn_on":  {},
+		"turn_off": {},
+	},
 	"scene": {
 		"turn_on": {},
 	},
@@ -77,38 +129,57 @@ var AllowedServices = map[string]map[string]struct{}{
 }
 
 // AllowedServiceDataKeys limits forwarded payload keys per call to reduce attack surface.
+// Note: "code" is validated strictly and must NEVER be written to logs.
 var AllowedServiceDataKeys = map[string]struct{}{
-	"entity_id":      {},
-	"brightness":     {},
-	"brightness_pct": {},
-	"rgb_color":      {},
-	"color_temp":     {},
+	"entity_id":         {},
+	"brightness":        {},
+	"brightness_pct":    {},
+	"rgb_color":         {},
+	"color_temp":        {},
 	"color_temp_kelvin": {},
-	"temperature":    {},
-	"hvac_mode":      {},
-	"preset_mode":    {},
-	"position":       {},
-	"volume_level":   {},
-	"is_volume_muted": {},
-	"percentage":     {},
-	"transition":     {},
+	"temperature":       {},
+	"hvac_mode":         {},
+	"preset_mode":       {},
+	"position":          {},
+	"volume_level":      {},
+	"is_volume_muted":   {},
+	"percentage":        {},
+	"transition":        {},
+	"code":              {},
+	"option":            {},
+	"value":             {},
+	"humidity":          {},
 }
 
 // SupportedDiscoveryDomains lists domains eligible for automatic discovery.
 var SupportedDiscoveryDomains = map[string]struct{}{
-	"light":         {},
-	"switch":        {},
-	"climate":       {},
-	"cover":         {},
-	"media_player":  {},
-	"sensor":        {},
-	"binary_sensor": {},
-	"lock":          {},
-	"vacuum":        {},
-	"fan":           {},
-	"scene":         {},
-	"script":        {},
-	"weather":       {},
+	"light":               {},
+	"switch":              {},
+	"climate":             {},
+	"cover":               {},
+	"media_player":        {},
+	"sensor":              {},
+	"binary_sensor":       {},
+	"lock":                {},
+	"vacuum":              {},
+	"fan":                 {},
+	"scene":               {},
+	"script":              {},
+	"weather":             {},
+	"alarm_control_panel": {},
+	"person":              {},
+	"camera":              {},
+	"calendar":            {},
+	"button":              {},
+	"input_boolean":       {},
+	"input_select":        {},
+	"select":              {},
+	"number":              {},
+	"humidifier":          {},
+	"water_heater":        {},
+	"lawn_mower":          {},
+	"valve":               {},
+	"siren":               {},
 }
 
 // ValidateEntityID checks format and length constraints.
@@ -122,6 +193,17 @@ func ValidateEntityID(entityID string) error {
 	return nil
 }
 
+// ValidateCameraEntityID ensures snapshot proxy requests only ever target camera entities.
+func ValidateCameraEntityID(entityID string) error {
+	if err := ValidateEntityID(entityID); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(entityID, "camera.") {
+		return errors.New("entity_id must belong to camera domain")
+	}
+	return nil
+}
+
 // ValidateAreaID checks area identifier format.
 func ValidateAreaID(areaID string) error {
 	if areaID == "" {
@@ -131,6 +213,18 @@ func ValidateAreaID(areaID string) error {
 		return errors.New("invalid area_id format")
 	}
 	return nil
+}
+
+// ValidateSafeIngressPath returns a clean relative path or empty string if unsafe.
+func ValidateSafeIngressPath(p string) string {
+	trimmed := strings.TrimSpace(p)
+	if trimmed == "" || strings.HasPrefix(trimmed, "//") || strings.Contains(trimmed, ":") {
+		return ""
+	}
+	if !safeIngressPath.MatchString(trimmed) {
+		return ""
+	}
+	return trimmed
 }
 
 // ValidateServiceCall verifies domain, service allowlist, and matching entity_id domain.
@@ -161,13 +255,27 @@ func ValidateServiceCall(domain, service, entityID string) error {
 	return nil
 }
 
-// FilterServiceData drops unknown keys from client payloads before forwarding to HA.
+// FilterServiceData drops unknown keys and validates sensitive fields (such as alarm codes)
+// before forwarding to Home Assistant Core.
 func FilterServiceData(raw map[string]any, entityID string) map[string]any {
 	clean := make(map[string]any, len(raw)+1)
 	for k, v := range raw {
-		if _, ok := AllowedServiceDataKeys[k]; ok {
-			clean[k] = v
+		if _, ok := AllowedServiceDataKeys[k]; !ok {
+			continue
 		}
+		if k == "code" {
+			codeStr, ok := v.(string)
+			if !ok {
+				continue
+			}
+			codeStr = strings.TrimSpace(codeStr)
+			if codeStr == "" || !alarmCodeRegex.MatchString(codeStr) {
+				continue
+			}
+			clean[k] = codeStr
+			continue
+		}
+		clean[k] = v
 	}
 	clean["entity_id"] = entityID
 	return clean

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BootstrapResponseSchema,
+  EMPTY_ECOSYSTEM,
   WSMessageSchema,
   type ContextualScore,
+  type EcosystemProfile,
   type EntityPreference,
   type HAArea,
   type HAEntity,
@@ -34,6 +36,7 @@ export interface UseHomeAssistantState {
   scores: ContextualScore[];
   inbox: InboxItem[];
   quarantinedCount: number;
+  ecosystem: EcosystemProfile;
   theme: ThemeMode;
   error: string | null;
   callService: (
@@ -59,6 +62,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
   const [scores, setScores] = useState<ContextualScore[]>([]);
   const [inbox, setInbox] = useState<InboxItem[]>([]);
   const [quarantinedCount, setQuarantinedCount] = useState(0);
+  const [ecosystem, setEcosystem] = useState<EcosystemProfile>(EMPTY_ECOSYSTEM);
   const [theme, setThemeState] = useState<ThemeMode>('auto');
   const [error, setError] = useState<string | null>(null);
 
@@ -79,6 +83,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
     setScores(parsed.scores);
     setInbox(parsed.inbox);
     setQuarantinedCount(parsed.quarantined_count);
+    setEcosystem(parsed.ecosystem);
     setThemeState(parsed.theme);
   }, []);
 
@@ -159,6 +164,8 @@ export function useHomeAssistant(): UseHomeAssistantState {
               if (prev.some((i) => i.entity_id === item.entity_id)) return prev;
               return [item, ...prev];
             });
+          } else if (msg.data.type === 'ecosystem_updated') {
+            setEcosystem(msg.data.payload);
           }
         } catch {
           // Ignore malformed frames silently.
@@ -238,6 +245,21 @@ export function useHomeAssistant(): UseHomeAssistantState {
             }
           } else if (domain === 'lock') {
             nextState = service === 'lock' ? 'locked' : 'unlocked';
+          } else if (domain === 'alarm_control_panel') {
+            if (service === 'alarm_arm_home') nextState = 'armed_home';
+            else if (service === 'alarm_arm_away') nextState = 'armed_away';
+            else if (service === 'alarm_arm_night') nextState = 'armed_night';
+            else if (service === 'alarm_arm_vacation') nextState = 'armed_vacation';
+            else if (service === 'alarm_arm_custom_bypass') nextState = 'armed_custom_bypass';
+            else if (service === 'alarm_disarm') nextState = 'disarmed';
+          } else if (domain === 'input_boolean') {
+            if (service === 'turn_on') nextState = 'on';
+            else if (service === 'turn_off') nextState = 'off';
+            else if (service === 'toggle') nextState = ent.state === 'on' ? 'off' : 'on';
+          } else if (domain === 'lawn_mower') {
+            if (service === 'start_mowing') nextState = 'mowing';
+            else if (service === 'pause') nextState = 'paused';
+            else if (service === 'dock') nextState = 'docked';
           } else if (domain === 'media_player') {
             if (service === 'media_play') nextState = 'playing';
             else if (service === 'media_pause') nextState = 'paused';
@@ -412,6 +434,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       scores,
       inbox,
       quarantinedCount,
+      ecosystem,
       theme,
       error,
       callService,
@@ -431,6 +454,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       scores,
       inbox,
       quarantinedCount,
+      ecosystem,
       theme,
       error,
       callService,

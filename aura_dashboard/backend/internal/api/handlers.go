@@ -51,6 +51,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux, demoMode bool) {
 	mux.Handle("POST /api/usage/reset", guard(http.HandlerFunc(h.handleResetUsage)))
 	mux.Handle("GET /api/inbox", guard(http.HandlerFunc(h.handleGetInbox)))
 	mux.Handle("POST /api/inbox/{action}", guard(http.HandlerFunc(h.handleInboxAction)))
+	mux.Handle("GET /api/camera/{entity_id}", guard(http.HandlerFunc(h.handleCameraProxy)))
 	mux.Handle("GET /api/ws", guard(http.HandlerFunc(h.handleWS)))
 }
 
@@ -109,6 +110,7 @@ func (h *Handler) handleBootstrap(w http.ResponseWriter, r *http.Request) {
 		"scores":            scores,
 		"inbox":             inbox,
 		"quarantined_count": quarantined,
+		"ecosystem":         h.haClient.BuildEcosystemProfile(),
 	})
 }
 
@@ -296,6 +298,23 @@ func (h *Handler) handleInboxAction(w http.ResponseWriter, r *http.Request) {
 		_ = h.store.UpsertEntityPreference(r.Context(), req.EntityID, false, true, 0)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *Handler) handleCameraProxy(w http.ResponseWriter, r *http.Request) {
+	entityID := r.PathValue("entity_id")
+	if err := security.ValidateCameraEntityID(entityID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	imgBytes, contentType, err := h.haClient.ProxyCameraSnapshot(r.Context(), entityID)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "camera snapshot unavailable"})
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(imgBytes)
 }
 
 func (h *Handler) handleWS(w http.ResponseWriter, r *http.Request) {

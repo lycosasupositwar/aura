@@ -37,9 +37,10 @@ func SecurityHeaders(next http.Handler) http.Handler {
 func RequireIngressOrDemo(demoMode bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// CSRF guard: if Origin header is present, its host must match r.Host.
+			// CSRF guard: if Origin header is present, its host must match r.Host
+			// or the trusted X-Forwarded-Host when proxied by Home Assistant Ingress.
 			if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
-				if !sameHostOrigin(origin, r.Host) {
+				if !isAllowedOrigin(origin, r) {
 					http.Error(w, `{"error":"forbidden origin"}`, http.StatusForbidden)
 					return
 				}
@@ -64,10 +65,26 @@ func RequireIngressOrDemo(demoMode bool) func(http.Handler) http.Handler {
 func CheckWSOrigin(r *http.Request) bool {
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
-		// Same-origin non-browser or proxy checks without Origin are rejected only if Host is empty.
 		return r.Host != ""
 	}
-	return sameHostOrigin(origin, r.Host)
+	return isAllowedOrigin(origin, r)
+}
+
+func isAllowedOrigin(origin string, r *http.Request) bool {
+	if sameHostOrigin(origin, r.Host) {
+		return true
+	}
+	// Behind Nabu Casa, reverse proxy, or HA Companion App, Supervisor forwards
+	// the browser's host in X-Forwarded-Host while r.Host may be the container IP.
+	if isAllowedRemoteIP(extractRemoteIP(r.RemoteAddr)) {
+		if xfh := strings.TrimSpace(r.Header.Get("X-Forwarded-Host")); xfh != "" {
+			firstHost := strings.TrimSpace(strings.SplitN(xfh, ",", 2)[0])
+			if firstHost != "" && sameHostOrigin(origin, firstHost) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func sameHostOrigin(origin, host string) bool {

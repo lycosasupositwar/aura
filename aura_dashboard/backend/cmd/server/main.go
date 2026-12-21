@@ -28,6 +28,7 @@ type addonOptions struct {
 
 func main() {
 	dataDir := envOrDefault("DATA_DIR", "/data")
+	dbDir := envOrDefault("DB_DIR", dataDir)
 	port := envOrDefault("PORT", "8099")
 	supervisorToken := strings.TrimSpace(os.Getenv("SUPERVISOR_TOKEN"))
 
@@ -42,11 +43,12 @@ func main() {
 	logger.Info("starting aura dashboard server",
 		"port", port,
 		"data_dir", dataDir,
+		"db_dir", dbDir,
 		"demo_mode", demoMode,
 		"supervisor_token_present", supervisorToken != "",
 	)
 
-	store, err := storage.Open(dataDir)
+	store, err := storage.Open(dbDir)
 	if err != nil {
 		logger.Error("failed to initialize sqlite store", "err", err)
 		os.Exit(1)

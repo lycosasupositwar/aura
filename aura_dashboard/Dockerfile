@@ -32,25 +32,28 @@ RUN go mod tidy && \
       ./cmd/server
 
 # -----------------------------------------------------------------------------
-# Stage 3: Minimal runtime image executing as non-root user
+# Stage 3: Minimal runtime image dropping privileges to non-root (UID 10001)
 # -----------------------------------------------------------------------------
 FROM alpine:3.20
 
-RUN apk add --no-cache ca-certificates tzdata && \
+RUN apk add --no-cache ca-certificates tzdata su-exec && \
     addgroup -g 10001 -S aura && \
     adduser -u 10001 -S -G aura -H -s /sbin/nologin aura && \
-    mkdir -p /data && \
+    mkdir -p /data/db && \
     chown -R aura:aura /data
 
 COPY --from=backend-builder /out/aura-dashboard /usr/local/bin/aura-dashboard
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && \
+    chmod +x /usr/local/bin/entrypoint.sh
 
 WORKDIR /data
-USER aura:aura
 
 EXPOSE 8099
 
 ENV PORT=8099 \
     DATA_DIR=/data \
+    DB_DIR=/data/db \
     DEMO_MODE=false
 
-ENTRYPOINT ["/usr/local/bin/aura-dashboard"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

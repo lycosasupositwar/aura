@@ -8,6 +8,8 @@ import { QuickAccessSection, type QuickAccessItem } from './components/QuickAcce
 import { BentoRoomCard } from './components/BentoRoomCard';
 import { RoomDetailModal } from './components/RoomDetailModal';
 import { LightControlModal } from './components/LightControlModal';
+import { AlarmControlModal } from './components/AlarmControlModal';
+import { EcosystemHub } from './components/EcosystemHub';
 import { InboxDrawer } from './components/InboxDrawer';
 import type { HAArea, HAEntity } from './schemas/ha';
 
@@ -26,6 +28,7 @@ export default function App() {
   const [activeCapsule, setActiveCapsule] = useState<CapsuleType | null>(null);
   const [selectedArea, setSelectedArea] = useState<HAArea | null>(null);
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
+  const [selectedAlarmId, setSelectedAlarmId] = useState<string | null>(null);
   const [hour, setHour] = useState(() => new Date().getHours());
 
   useEffect(() => {
@@ -50,6 +53,24 @@ export default function App() {
   const weatherEntity = useMemo(
     () => visibleEntities.find((e) => e.domain === 'weather'),
     [visibleEntities],
+  );
+
+  const persons = useMemo(
+    () => visibleEntities.filter((e) => e.domain === 'person'),
+    [visibleEntities],
+  );
+
+  const alarmEntity = useMemo(
+    () => visibleEntities.find((e) => e.domain === 'alarm_control_panel'),
+    [visibleEntities],
+  );
+
+  const selectedAlarm = useMemo<HAEntity | null>(
+    () =>
+      selectedAlarmId
+        ? ha.entities.find((e) => e.entity_id === selectedAlarmId) ?? null
+        : null,
+    [ha.entities, selectedAlarmId],
   );
 
   const activeLights = useMemo(
@@ -183,6 +204,7 @@ export default function App() {
       >
         <Header
           weatherEntity={weatherEntity}
+          persons={persons}
           demoMode={ha.demoMode}
           connected={ha.connected}
           pendingInboxCount={ha.inbox.length}
@@ -201,13 +223,23 @@ export default function App() {
         )}
 
         <DynamicCapsules
+          alarmEntity={alarmEntity}
           activeLights={activeLights}
           openOpenings={openOpenings}
           lowBatteries={lowBatteries}
           activeAppliances={activeAppliances}
           pendingInbox={ha.inbox}
+          onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
           onSelectCapsule={setActiveCapsule}
           onOpenInbox={() => setSettingsOpen(true)}
+        />
+
+        <EcosystemHub
+          ecosystem={ha.ecosystem}
+          entities={visibleEntities}
+          demoMode={ha.demoMode}
+          onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
+          onCallService={ha.callService}
         />
 
         <QuickAccessSection
@@ -266,6 +298,12 @@ export default function App() {
       <LightControlModal
         entity={selectedLight}
         onClose={() => setSelectedLightId(null)}
+        onCallService={ha.callService}
+      />
+
+      <AlarmControlModal
+        entity={selectedAlarm}
+        onClose={() => setSelectedAlarmId(null)}
         onCallService={ha.callService}
       />
 

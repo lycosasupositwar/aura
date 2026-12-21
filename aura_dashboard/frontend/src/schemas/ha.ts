@@ -17,6 +17,20 @@ export const EntityDomainSchema = z.enum([
   'scene',
   'script',
   'weather',
+  'alarm_control_panel',
+  'person',
+  'camera',
+  'calendar',
+  'button',
+  'input_boolean',
+  'input_select',
+  'select',
+  'number',
+  'humidifier',
+  'water_heater',
+  'lawn_mower',
+  'valve',
+  'siren',
 ]);
 
 export const HAEntitySchema = z.object({
@@ -69,6 +83,65 @@ export const InboxItemSchema = z.object({
 });
 export type InboxItem = z.infer<typeof InboxItemSchema>;
 
+export const DetectedModuleSchema = z.object({
+  id: z.string().min(1).max(80),
+  name: z.string().min(1).max(120),
+  category: z.string().min(1).max(32),
+  source: z.enum(['addon', 'integration', 'both']),
+  status: z.enum(['started', 'stopped', 'active']),
+  entity_count: z.number().int().nonnegative(),
+  summary: z.string().max(180).optional(),
+  update_available: z.boolean().optional(),
+  ingress_path: z.string().max(240).optional(),
+});
+export type DetectedModule = z.infer<typeof DetectedModuleSchema>;
+
+export const EcosystemCapabilitiesSchema = z.object({
+  has_alarm: z.boolean(),
+  has_cameras: z.boolean(),
+  has_energy: z.boolean(),
+  has_solar: z.boolean(),
+  has_ev: z.boolean(),
+  has_presence: z.boolean(),
+  has_calendar: z.boolean(),
+  has_network_protection: z.boolean(),
+  has_media: z.boolean(),
+  has_zigbee: z.boolean(),
+  has_zwave: z.boolean(),
+  has_esphome: z.boolean(),
+  has_matter: z.boolean(),
+  has_3d_printer: z.boolean(),
+  has_vacuum_or_mower: z.boolean(),
+});
+export type EcosystemCapabilities = z.infer<typeof EcosystemCapabilitiesSchema>;
+
+export const EcosystemProfileSchema = z.object({
+  detected_modules: z.array(DetectedModuleSchema),
+  capabilities: EcosystemCapabilitiesSchema,
+});
+export type EcosystemProfile = z.infer<typeof EcosystemProfileSchema>;
+
+export const EMPTY_ECOSYSTEM: EcosystemProfile = {
+  detected_modules: [],
+  capabilities: {
+    has_alarm: false,
+    has_cameras: false,
+    has_energy: false,
+    has_solar: false,
+    has_ev: false,
+    has_presence: false,
+    has_calendar: false,
+    has_network_protection: false,
+    has_media: false,
+    has_zigbee: false,
+    has_zwave: false,
+    has_esphome: false,
+    has_matter: false,
+    has_3d_printer: false,
+    has_vacuum_or_mower: false,
+  },
+};
+
 export const BootstrapResponseSchema = z.object({
   demo_mode: z.boolean(),
   ha_connected: z.boolean(),
@@ -79,6 +152,7 @@ export const BootstrapResponseSchema = z.object({
   scores: z.array(ContextualScoreSchema),
   inbox: z.array(InboxItemSchema),
   quarantined_count: z.number().int().nonnegative(),
+  ecosystem: EcosystemProfileSchema.default(EMPTY_ECOSYSTEM),
 });
 export type BootstrapResponse = z.infer<typeof BootstrapResponseSchema>;
 
@@ -94,6 +168,10 @@ export const WSMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('inbox_new'),
     payload: InboxItemSchema,
+  }),
+  z.object({
+    type: z.literal('ecosystem_updated'),
+    payload: EcosystemProfileSchema,
   }),
 ]);
 export type WSMessage = z.infer<typeof WSMessageSchema>;

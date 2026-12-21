@@ -3,6 +3,9 @@ import {
   BatteryWarning,
   DoorOpen,
   Lightbulb,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   WashingMachine,
 } from 'lucide-react';
@@ -11,25 +14,30 @@ import type { HAEntity, InboxItem } from '../schemas/ha';
 export type CapsuleType = 'lights' | 'openings' | 'batteries' | 'appliances';
 
 interface DynamicCapsulesProps {
+  alarmEntity?: HAEntity;
   activeLights: HAEntity[];
   openOpenings: HAEntity[];
   lowBatteries: HAEntity[];
   activeAppliances: HAEntity[];
   pendingInbox: InboxItem[];
+  onOpenAlarm: (entity: HAEntity) => void;
   onSelectCapsule: (type: CapsuleType) => void;
   onOpenInbox: () => void;
 }
 
 export function DynamicCapsules({
+  alarmEntity,
   activeLights,
   openOpenings,
   lowBatteries,
   activeAppliances,
   pendingInbox,
+  onOpenAlarm,
   onSelectCapsule,
   onOpenInbox,
 }: DynamicCapsulesProps) {
   const hasAny =
+    Boolean(alarmEntity) ||
     activeLights.length > 0 ||
     openOpenings.length > 0 ||
     lowBatteries.length > 0 ||
@@ -38,9 +46,59 @@ export function DynamicCapsules({
 
   if (!hasAny) return null;
 
+  const alarmTriggered = alarmEntity?.state === 'triggered';
+  const alarmArmed =
+    alarmEntity !== undefined &&
+    alarmEntity.state !== 'disarmed' &&
+    alarmEntity.state !== 'unknown';
+
   return (
     <div className="flex flex-wrap items-center gap-2.5" role="region" aria-label="Capsules contextuelles">
       <AnimatePresence mode="popLayout">
+        {alarmEntity && (
+          <motion.button
+            key="capsule-alarm"
+            layout
+            initial={{ opacity: 0, scale: 0.9, y: -6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: -6 }}
+            whileTap={{ scale: 0.96 }}
+            type="button"
+            onClick={() => onOpenAlarm(alarmEntity)}
+            className={`glass-pill flex items-center gap-2 px-3.5 py-2 text-xs font-medium transition ${
+              alarmTriggered
+                ? 'aura-cycle-pulse border-rose-400/70 bg-rose-500/20 text-rose-800 dark:text-rose-200'
+                : alarmArmed
+                  ? 'text-amber-900 hover:bg-amber-50/90 dark:text-amber-200 dark:hover:bg-amber-500/20'
+                  : 'text-emerald-900 hover:bg-emerald-50/90 dark:text-emerald-200 dark:hover:bg-emerald-500/20'
+            }`}
+          >
+            <span
+              className={`flex h-6 w-6 items-center justify-center rounded-full ${
+                alarmTriggered
+                  ? 'bg-rose-500/30 text-rose-600 dark:text-rose-200'
+                  : alarmArmed
+                    ? 'bg-amber-400/25 text-amber-600 dark:text-amber-300'
+                    : 'bg-emerald-400/25 text-emerald-600 dark:text-emerald-300'
+              }`}
+            >
+              {alarmTriggered ? (
+                <ShieldAlert className="h-3.5 w-3.5" />
+              ) : alarmArmed ? (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              ) : (
+                <Shield className="h-3.5 w-3.5" />
+              )}
+            </span>
+            <span>
+              {alarmTriggered
+                ? `${alarmEntity.friendly_name} : DÉCLENCHÉE`
+                : alarmArmed
+                  ? `${alarmEntity.friendly_name} armée`
+                  : `${alarmEntity.friendly_name} désarmée`}
+            </span>
+          </motion.button>
+        )}
         {activeLights.length > 0 && (
           <motion.button
             key="capsule-lights"

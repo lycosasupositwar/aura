@@ -37,6 +37,7 @@ type Client struct {
 	mu       sync.RWMutex
 	areas    map[string]HAArea
 	entities map[string]HAEntity
+	addons   []supervisorAddon
 	entArea  map[string]string // entity_id -> area_id
 	entCat   map[string]string // entity_id -> entity_category
 	devArea  map[string]string // device_id -> area_id
@@ -94,6 +95,7 @@ func (c *Client) Start(ctx context.Context) {
 		return
 	}
 	go c.runLoop(ctx)
+	go c.StartAddonDiscoveryPoller(ctx)
 }
 
 func (c *Client) runLoop(ctx context.Context) {
@@ -434,9 +436,16 @@ func sanitizeAttributes(in map[string]any) map[string]any {
 		"battery_level":       {},
 		"icon":                {},
 		"state_class":         {},
-		"condition":           {},
-		"humidity":            {},
-		"wind_speed":          {},
+		"condition":             {},
+		"humidity":              {},
+		"wind_speed":            {},
+		"code_format":           {},
+		"code_arm_required":     {},
+		"supported_features":    {},
+		"changed_by":            {},
+		"next_alarm":            {},
+		"start_time":            {},
+		"message":               {},
 	}
 	out := make(map[string]any)
 	for k, v := range in {
@@ -512,6 +521,43 @@ func (c *Client) CallService(ctx context.Context, domain, service, entityID stri
 		return fmt.Errorf("home assistant returned HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+// ProxyCameraSnapshot securely fetches a camera snapshot from Home Assistant Core
+// using SUPERVISOR_TOKEN exclusively server-side.
+func (c *Client) ProxyCameraSnapshot(ctx context.Context, entityID string) ([]byte, string, error) {
+	if err := security.ValidateCameraEntityID(entityID); err != nil {
+		return nil, "", err
+	}
+	if c.demoMode {
+		return nil, "", errors.New("camera proxy disabled in demo mode")
+	}
+
+	endpoint := fmt.Sprintf("%s/camera_proxy/%s", supervisorRESTBase, entityID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, "", fmt.Errorf("camera proxy returned HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
+	if err != nil {
+		return nil, "", err
+	}
+	ct := resp.Header.Get("Content-Type")
+	if !strings.HasPrefix(ct, "image/") {
+		ct = "image/jpeg"
+	}
+	return data, ct, nil
 }
 
 // RegisterWS adds a browser WebSocket client to the broadcast hub.
@@ -713,6 +759,59 @@ func (c *Client) seedDemoData() {
 			FriendlyName: "Spot Entrée", AreaID: "entree",
 			Attributes: map[string]any{"brightness": 180, "rgb_color": []int{255, 228, 196}},
 		},
+		// Community Ecosystem Demo Entities (Alarmo, Presence, Energy/Solar, AdGuard, Frigate)
+		"alarm_control_panel.alarmo": {
+			EntityID: "alarm_control_panel.alarmo", Domain: "alarm_control_panel", State: "armed_home",
+			FriendlyName: "Alarmo", AreaID: "entree",
+			Attributes: map[string]any{"code_format": "number", "code_arm_required": false, "changed_by": "Aura Dashboard"},
+		},
+		"person.alex": {
+			EntityID: "person.alex", Domain: "person", State: "home",
+			FriendlyName: "Alex", AreaID: "",
+			Attributes: map[string]any{},
+		},
+		"person.camille": {
+			EntityID: "person.camille", Domain: "person", State: "not_home",
+			FriendlyName: "Camille", AreaID: "",
+			Attributes: map[string]any{},
+		},
+		"sensor.maison_puissance_totale": {
+			EntityID: "sensor.maison_puissance_totale", Domain: "sensor", State: "1420",
+			FriendlyName: "Puissance Maison", AreaID: "", DeviceClass: "power", Unit: "W",
+			Attributes: map[string]any{"device_class": "power", "unit_of_measurement": "W"},
+			Sparkline:  []float64{620, 740, 1850, 1620, 1290, 1510, 1380, 1420},
+		},
+		"sensor.solaire_production": {
+			EntityID: "sensor.solaire_production", Domain: "sensor", State: "2180",
+			FriendlyName: "Production Solaire", AreaID: "", DeviceClass: "power", Unit: "W",
+			Attributes: map[string]any{"device_class": "power", "unit_of_measurement": "W"},
+			Sparkline:  []float64{0, 240, 980, 1750, 2340, 2490, 2310, 2180},
+		},
+		"switch.adguard_protection": {
+			EntityID: "switch.adguard_protection", Domain: "switch", State: "on",
+			FriendlyName: "AdGuard Home Protection", AreaID: "",
+			Attributes: map[string]any{},
+		},
+		"sensor.adguard_taux_blocage": {
+			EntityID: "sensor.adguard_taux_blocage", Domain: "sensor", State: "24.6",
+			FriendlyName: "AdGuard Taux de blocage", AreaID: "", Unit: "%",
+			Attributes: map[string]any{"unit_of_measurement": "%"},
+		},
+		"camera.frigate_entree": {
+			EntityID: "camera.frigate_entree", Domain: "camera", State: "idle",
+			FriendlyName: "Caméra Entrée (Frigate)", AreaID: "entree",
+			Attributes: map[string]any{},
+		},
+	}
+
+	c.addons = []supervisorAddon{
+		{Name: "Alarmo", Slug: "alarmo", State: "started", Version: "1.10.5"},
+		{Name: "Zigbee2MQTT", Slug: "45df7312_zigbee2mqtt", State: "started", UpdateAvailable: true, Ingress: true, IngressURL: "/api/hassio_ingress/demo-z2m", Version: "2.1.0"},
+		{Name: "Frigate NVR", Slug: "ccab4aaf_frigate", State: "started", Ingress: true, IngressURL: "/api/hassio_ingress/demo-frigate", Version: "0.14.1"},
+		{Name: "AdGuard Home", Slug: "a0d7b954_adguard", State: "started", Ingress: true, IngressURL: "/api/hassio_ingress/demo-adguard", Version: "5.2.0"},
+		{Name: "Music Assistant", Slug: "d5369777_music_assistant", State: "started", Ingress: true, IngressURL: "/api/hassio_ingress/demo-mass", Version: "2.3.4"},
+		{Name: "ESPHome", Slug: "5c53de3b_esphome", State: "started", Ingress: true, IngressURL: "/api/hassio_ingress/demo-esphome", Version: "2024.12.2"},
+		{Name: "Tailscale", Slug: "a0d7b954_tailscale", State: "started", Version: "0.23.0"},
 	}
 
 	ctx := context.Background()
@@ -827,6 +926,43 @@ func (c *Client) applyDemoService(domain, service, entityID string, payload map[
 			ent.State = "locked"
 		} else if service == "unlock" {
 			ent.State = "unlocked"
+		}
+	case "alarm_control_panel":
+		switch service {
+		case "alarm_arm_home":
+			ent.State = "armed_home"
+		case "alarm_arm_away":
+			ent.State = "armed_away"
+		case "alarm_arm_night":
+			ent.State = "armed_night"
+		case "alarm_arm_vacation":
+			ent.State = "armed_vacation"
+		case "alarm_arm_custom_bypass":
+			ent.State = "armed_custom_bypass"
+		case "alarm_disarm":
+			ent.State = "disarmed"
+		}
+	case "input_boolean":
+		switch service {
+		case "turn_on":
+			ent.State = "on"
+		case "turn_off":
+			ent.State = "off"
+		case "toggle":
+			if ent.State == "on" {
+				ent.State = "off"
+			} else {
+				ent.State = "on"
+			}
+		}
+	case "lawn_mower":
+		switch service {
+		case "start_mowing":
+			ent.State = "mowing"
+		case "pause":
+			ent.State = "paused"
+		case "dock":
+			ent.State = "docked"
 		}
 	case "media_player":
 		switch service {

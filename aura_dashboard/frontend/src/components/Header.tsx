@@ -5,6 +5,7 @@ import { clampNumber } from '../utils/security';
 
 interface HeaderProps {
   weatherEntity?: HAEntity;
+  persons: HAEntity[];
   demoMode: boolean;
   connected: boolean;
   pendingInboxCount: number;
@@ -40,6 +41,7 @@ function formatWeatherCondition(state: string | undefined): string {
 
 export function Header({
   weatherEntity,
+  persons,
   demoMode,
   connected,
   pendingInboxCount,
@@ -97,6 +99,28 @@ export function Header({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
+        {persons.length > 0 && (
+          <div className="glass-pill flex items-center gap-2 px-3 py-1.5 text-xs">
+            {persons.slice(0, 4).map((p) => {
+              const home = p.state === 'home';
+              return (
+                <span
+                  key={p.entity_id}
+                  className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200"
+                  title={`${p.friendly_name} : ${home ? 'À la maison' : 'Absent'}`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      home ? 'bg-emerald-400' : 'bg-slate-400/70'
+                    }`}
+                  />
+                  <span>{p.friendly_name}</span>
+                </span>
+              );
+            })}
+          </div>
+        )}
+
         {weatherEntity && weatherTemp !== null && (
           <div className="glass-pill flex items-center gap-2.5 px-4 py-2 text-sm">
             <CloudSun className="h-4 w-4 text-amber-500" />
