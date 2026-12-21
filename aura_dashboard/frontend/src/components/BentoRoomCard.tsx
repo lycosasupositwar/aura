@@ -5,28 +5,34 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Coffee,
   DoorClosed,
   DoorOpen,
   Droplets,
+  Fan,
+  Flame,
   Laptop,
   Lightbulb,
   Lock,
   Minus,
   Pause,
   Play,
+  Plug,
   Plus,
   Power,
   Sofa,
   Thermometer,
   Trees,
+  Tv,
   Unlock,
   Utensils,
   UtensilsCrossed,
   WashingMachine,
+  Zap,
   type LucideIcon,
 } from 'lucide-react';
 import { Area, AreaChart, ResponsiveContainer } from 'recharts';
-import type { HAArea, HAEntity } from '../schemas/ha';
+import type { EntityPreference, HAArea, HAEntity } from '../schemas/ha';
 import {
   clampNumber,
   cleanDisplayName,
@@ -34,10 +40,13 @@ import {
   formatTemperature,
   isNoiseEntity,
 } from '../utils/security';
+import type { LinkedSensorInfo } from '../utils/entityLinks';
 
 interface BentoRoomCardProps {
   area: HAArea;
   entities: HAEntity[];
+  preferences: Record<string, EntityPreference>;
+  linkedMap: Map<string, LinkedSensorInfo>;
   spanClass: string;
   onOpenRoom: (area: HAArea) => void;
   onToggleRoomLights: (lights: HAEntity[], turnOn: boolean) => Promise<void>;
@@ -85,6 +94,8 @@ function shortenName(name: string, areaName: string): string {
 export function BentoRoomCard({
   area,
   entities,
+  preferences,
+  linkedMap,
   spanClass,
   onOpenRoom,
   onToggleRoomLights,
@@ -92,11 +103,17 @@ export function BentoRoomCard({
 }: BentoRoomCardProps) {
   const Icon = resolveRoomIcon(area);
 
+  const isEffectiveLight = (e: HAEntity) =>
+    e.domain === 'light' || preferences[e.entity_id]?.custom_type === 'light';
+
   const cleanEntities = entities.filter((e) => !isNoiseEntity(e));
-  const lights = cleanEntities.filter((e) => e.domain === 'light');
+  const lights = cleanEntities.filter(isEffectiveLight);
   const activeLights = lights.filter((e) => e.state === 'on');
+  const activeDimmableLights = activeLights.filter((e) => e.domain === 'light');
   const switches = cleanEntities.filter(
-    (e) => e.domain === 'switch' || e.domain === 'input_boolean' || e.domain === 'fan',
+    (e) =>
+      !isEffectiveLight(e) &&
+      (e.domain === 'switch' || e.domain === 'input_boolean' || e.domain === 'fan'),
   );
   const climate = cleanEntities.find((e) => e.domain === 'climate');
   const cover = cleanEntities.find((e) => e.domain === 'cover');
@@ -125,13 +142,13 @@ export function BentoRoomCard({
     : null;
 
   const avgBrightnessPct =
-    activeLights.length > 0
+    activeDimmableLights.length > 0
       ? Math.round(
-          (activeLights.reduce(
+          (activeDimmableLights.reduce(
             (sum, l) => sum + clampNumber(l.attributes.brightness, 0, 255, 200),
             0,
           ) /
-            activeLights.length /
+            activeDimmableLights.length /
             255) *
             100,
         )
@@ -216,7 +233,7 @@ export function BentoRoomCard({
       </div>
 
       {/* Inline Room Brightness Slider */}
-      {activeLights.length > 0 && (
+      {activeDimmableLights.length > 0 && (
         <div className="relative mt-4 flex items-center gap-2.5">
           <input
             type="range"
@@ -226,7 +243,7 @@ export function BentoRoomCard({
             onChange={(e) => {
               const pct = Number(e.target.value);
               void Promise.all(
-                activeLights.map((l) =>
+                activeDimmableLights.map((l) =>
                   onCallService('light', 'turn_on', l.entity_id, { brightness_pct: pct }),
                 ),
               );
@@ -244,25 +261,85 @@ export function BentoRoomCard({
       {(inlineButtons.length > 0 || climate || cover || media || lock) && (
         <div className="relative mt-4 grid grid-cols-2 gap-2">
           {inlineButtons.map((btn) => {
-            const on = btn.state === 'on';
+            const linked = linkedMap.get(btn.entity_id);
+            const opening = linked?.openingSensor;
+            const isDoorBtn = Boolean(opening);
+            const doorOpen = opening?.state === 'on';
+            const powerNum = linked?.powerSensor ? Number(linked.powerSensor.state) : NaN;
+            const showPower = Number.isFinite(powerNum) && powerNum > 1;
+            const batteryNum = linked?.batterySensor ? Number(linked.batterySensor.state) : NaN;
+            const lowBatt = Number.isFinite(batteryNum) && batteryNum < 20;
+
+            const on = isDoorBtn ? doorOpen : btn.state === 'on';
+            const customType = preferences[btn.entity_id]?.custom_type ?? '';
+            const btnActsAsLight = isEffectiveLight(btn);
             const btnRgb =
               btn.domain === 'light' && on ? extractRgbTuple(btn.attributes.rgb_color) : null;
+            const renderBtnIcon = () => {
+              if (isDoorBtn) {
+                return doorOpen ? (
+                  <DoorOpen className="h-4 w-4" />
+                ) : (
+                  <DoorClosed className="h-4 w-4" />
+                );
+              }
+              switch (customType) {
+                case 'light':
+                  return <Lightbulb className="h-3.5 w-3.5" />;
+                case 'appliance':
+                  return <WashingMachine className="h-3.5 w-3.5" />;
+                case 'garage':
+                  return on ? <DoorOpen className="h-3.5 w-3.5" /> : <DoorClosed className="h-3.5 w-3.5" />;
+                case 'climate':
+                  return <Flame className="h-3.5 w-3.5" />;
+                case 'fan':
+                  return <Fan className="h-3.5 w-3.5" />;
+                case 'media':
+                  return <Tv className="h-3.5 w-3.5" />;
+                case 'coffee':
+                  return <Coffee className="h-3.5 w-3.5" />;
+                case 'charger':
+                  return <Zap className="h-3.5 w-3.5" />;
+                case 'outlet':
+                  return <Plug className="h-3.5 w-3.5" />;
+                default:
+                  return btnActsAsLight ? (
+                    <Lightbulb className="h-3.5 w-3.5" />
+                  ) : (
+                    <Power className="h-3.5 w-3.5" />
+                  );
+              }
+            };
             return (
               <button
                 key={btn.entity_id}
                 type="button"
-                onClick={() => void onCallService(btn.domain, 'toggle', btn.entity_id)}
-                className={`flex min-h-[46px] items-center gap-2.5 rounded-2xl border px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.97] ${
-                  on
-                    ? 'border-amber-300/70 bg-white/95 text-slate-900 shadow-sm dark:border-amber-400/35 dark:bg-slate-800/95 dark:text-white'
-                    : 'border-white/60 bg-slate-900/5 text-slate-600 hover:bg-white/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
+                onClick={() =>
+                  void onCallService(
+                    btn.domain,
+                    btn.domain === 'button' ? 'press' : 'toggle',
+                    btn.entity_id,
+                  )
+                }
+                className={`relative flex min-h-[50px] items-center gap-2.5 rounded-2xl border px-3 py-2 text-left text-xs font-semibold transition active:scale-[0.97] ${
+                  isDoorBtn
+                    ? doorOpen
+                      ? 'border-amber-400/70 bg-amber-400/15 text-slate-900 shadow-sm dark:text-white'
+                      : 'border-emerald-400/40 bg-emerald-500/10 text-slate-900 dark:text-white'
+                    : on
+                      ? 'border-amber-300/70 bg-white/95 text-slate-900 shadow-sm dark:border-amber-400/35 dark:bg-slate-800/95 dark:text-white'
+                      : 'border-white/60 bg-slate-900/5 text-slate-600 hover:bg-white/75 dark:border-white/10 dark:bg-white/5 dark:text-slate-300'
                 }`}
               >
                 <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${
-                    on
-                      ? 'bg-amber-400/90 text-slate-950'
-                      : 'bg-slate-200/80 text-slate-500 dark:bg-slate-700/80 dark:text-slate-300'
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+                    isDoorBtn
+                      ? doorOpen
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                      : on
+                        ? 'bg-amber-400/90 text-slate-950'
+                        : 'bg-slate-200/80 text-slate-500 dark:bg-slate-700/80 dark:text-slate-300'
                   }`}
                   style={
                     btnRgb
@@ -270,13 +347,34 @@ export function BentoRoomCard({
                       : undefined
                   }
                 >
-                  {btn.domain === 'light' ? (
-                    <Lightbulb className="h-3.5 w-3.5" />
-                  ) : (
-                    <Power className="h-3.5 w-3.5" />
-                  )}
+                  {renderBtnIcon()}
                 </span>
-                <span className="truncate">{shortenName(btn.friendly_name, area.name)}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate leading-tight">
+                    {shortenName(btn.friendly_name, area.name)}
+                  </p>
+                  {isDoorBtn ? (
+                    <p
+                      className={`text-[10px] font-semibold ${
+                        doorOpen
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {doorOpen ? 'Ouverte' : 'Fermée'}
+                    </p>
+                  ) : showPower ? (
+                    <p className="text-[10px] font-semibold tabular-nums text-amber-700 dark:text-amber-300">
+                      {linked?.powerSensor?.state} {linked?.powerSensor?.unit ?? 'W'}
+                    </p>
+                  ) : null}
+                </div>
+                {lowBatt && (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-rose-500"
+                    title="Batterie faible"
+                  />
+                )}
               </button>
             );
           })}

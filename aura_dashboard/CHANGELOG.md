@@ -1,5 +1,17 @@
 # Changelog — Aura Dashboard
 
+## 1.4.0
+- **Nature de carte personnalisable (`custom_type`) :** nouveau sélecteur visuel en 2 taps (icône formes sur chaque carte) permettant de transformer facilement n’importe quelle entité (ex. prise connectée → **Lampe**, **Machine**, **Garage / Porte**, **Chauffage**, **Ventilateur**, **TV / Média**, **Café / Cuisine**, **Recharge** ou **Prise**).
+- **Adaptation complète :** icône, halo lumineux, pulsation de cycle actif, onglets (**Lumières**, **Climat & Volets**, **Média & Robots**), bouton maître des lumières d’une pièce et capsule des appareils actifs s’adaptent automatiquement tout en conservant le vrai domaine Home Assistant pour les commandes.
+- **Persistance SQLite sécurisée :** migration automatique non destructive de `entity_preferences` (`custom_type`) et validation par allowlist côté Go.
+
+## 1.3.0
+- **Association automatique universelle Boutons ↔ Capteurs (`entityLinks.ts`) :**
+  - Liaison intelligente en 3 niveaux (`device_id` exact Home Assistant → nom normalisé → même pièce + sémantique).
+  - **Contact sec / Garage / Portail :** un `switch`/`button` associé à un `binary_sensor` (`garage_door`, `door`, `opening`) devient une vraie carte **Ouverte** (halo ambre + bouton *Fermer*) / **Fermée** (accent émeraude + bouton *Ouvrir*) avec retour visuel d’actionnement.
+  - **Tous les autres capteurs :** badges automatiques sur les tuiles pour **puissance (W)** (ex. prise + conso), **température (°C à 1 décimale)**, **humidité (%)**, **batterie (%)** (alerte `< 20 %`), **cycle actif**, **mouvement** et **qualité de l’air / CO₂**.
+- **Backend Go :** exposition sécurisée de `device_id` sur `HAEntity` pour des associations physiques exactes.
+
 ## 1.2.0
 - **Barres sans débordement & mobile fluide :** ajout de `.no-scrollbar` sur la navigation, la barre d’actions/scènes, la météo/présence et les modules ; la recherche se replie en icône dans une barre unique compacte.
 - **Filtrage intelligent des entités techniques :** quarantaine automatique côté Go et masquage côté UI des entités de configuration/diagnostic (`Child Lock`, `Frost Protection`, `Scale Protection`, `Bridge Restart`, `Identify`, `Loudness`, etc.) et des comptes techniques (`person.mqtt`).

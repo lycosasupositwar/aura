@@ -4,6 +4,7 @@ import {
   EMPTY_ECOSYSTEM,
   WSMessageSchema,
   type ContextualScore,
+  type CustomEntityType,
   type EcosystemProfile,
   type EntityPreference,
   type HAArea,
@@ -48,6 +49,7 @@ export interface UseHomeAssistantState {
   ) => Promise<void>;
   togglePin: (entityId: string) => Promise<void>;
   toggleHide: (entityId: string) => Promise<void>;
+  setCustomType: (entityId: string, customType: CustomEntityType) => Promise<void>;
   setTheme: (theme: ThemeMode) => Promise<void>;
   handleInboxAction: (entityId: string, action: 'accept' | 'dismiss') => Promise<void>;
   resetLearning: () => Promise<void>;
@@ -346,6 +348,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
           pinned: nextPref.pinned,
           hidden: nextPref.hidden,
           sort_order: nextPref.sort_order,
+          custom_type: nextPref.custom_type ?? '',
         }),
       });
     },
@@ -360,6 +363,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
         pinned: !(cur?.pinned ?? false),
         hidden: cur?.hidden ?? false,
         sort_order: cur?.sort_order ?? 10,
+        custom_type: cur?.custom_type ?? '',
         updated_at: new Date().toISOString(),
       });
     },
@@ -374,6 +378,22 @@ export function useHomeAssistant(): UseHomeAssistantState {
         pinned: cur?.hidden ? (cur?.pinned ?? false) : false,
         hidden: !(cur?.hidden ?? false),
         sort_order: cur?.sort_order ?? 10,
+        custom_type: cur?.custom_type ?? '',
+        updated_at: new Date().toISOString(),
+      });
+    },
+    [preferences, persistPreference],
+  );
+
+  const setCustomType = useCallback(
+    async (entityId: string, customType: CustomEntityType) => {
+      const cur = preferences[entityId];
+      await persistPreference(entityId, {
+        entity_id: entityId,
+        pinned: cur?.pinned ?? false,
+        hidden: cur?.hidden ?? false,
+        sort_order: cur?.sort_order ?? 10,
+        custom_type: customType,
         updated_at: new Date().toISOString(),
       });
     },
@@ -402,6 +422,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
             pinned: false,
             hidden: true,
             sort_order: 99,
+            custom_type: '',
             updated_at: new Date().toISOString(),
           },
         }));
@@ -444,6 +465,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       callService,
       togglePin,
       toggleHide,
+      setCustomType,
       setTheme,
       handleInboxAction,
       resetLearning,
@@ -465,6 +487,7 @@ export function useHomeAssistant(): UseHomeAssistantState {
       callService,
       togglePin,
       toggleHide,
+      setCustomType,
       setTheme,
       handleInboxAction,
       resetLearning,

@@ -345,3 +345,13 @@ func IsValidTheme(theme string) bool {
 		return false
 	}
 }
+
+// IsValidCustomType validates user-assigned card natures (custom_type).
+func IsValidCustomType(t string) bool {
+	switch t {
+	case "", "light", "appliance", "garage", "climate", "fan", "media", "coffee", "charger", "outlet":
+		return true
+	default:
+		return false
+	}
+}

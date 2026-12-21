@@ -1,11 +1,18 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Activity,
+  BatteryLow,
   Check,
   ChevronDown,
   ChevronUp,
+  Coffee,
+  DoorClosed,
+  DoorOpen,
+  Droplets,
   EyeOff,
   Fan,
+  Flame,
   Home,
   Lightbulb,
   Lock,
@@ -14,8 +21,10 @@ import {
   Pin,
   PinOff,
   Play,
+  Plug,
   Plus,
   Power,
+  Shapes,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -25,6 +34,9 @@ import {
   Tv,
   Unlock,
   Volume2,
+  WashingMachine,
+  Wind,
+  Zap,
 } from 'lucide-react';
 import type { EntityPreference, HAEntity } from '../schemas/ha';
 import {
@@ -33,11 +45,13 @@ import {
   extractRgbTuple,
   formatTemperature,
 } from '../utils/security';
+import type { LinkedSensorInfo } from '../utils/entityLinks';
 
 interface EntityControlCardProps {
   entity: HAEntity;
   areaName?: string;
   preference?: EntityPreference;
+  linked?: LinkedSensorInfo;
   editMode?: boolean;
   onCallService: (
     domain: string,
@@ -47,6 +61,7 @@ interface EntityControlCardProps {
   ) => Promise<void>;
   onOpenLight: (entity: HAEntity) => void;
   onOpenAlarm: (entity: HAEntity) => void;
+  onOpenTypePicker: (entity: HAEntity) => void;
   onTogglePin: (entityId: string) => Promise<void>;
   onToggleHide: (entityId: string) => Promise<void>;
 }
@@ -65,17 +80,21 @@ export function EntityControlCard({
   entity,
   areaName,
   preference,
+  linked,
   editMode = false,
   onCallService,
   onOpenLight,
   onOpenAlarm,
+  onOpenTypePicker,
   onTogglePin,
   onToggleHide,
 }: EntityControlCardProps) {
   const [justTriggered, setJustTriggered] = useState(false);
 
   const isPinned = preference?.pinned ?? false;
-  const isLightOn = entity.domain === 'light' && entity.state === 'on';
+  const customType = preference?.custom_type ?? '';
+  const actsAsLight = entity.domain === 'light' || customType === 'light';
+  const isLightOn = actsAsLight && entity.state === 'on';
   const rgb: [number, number, number] = isLightOn
     ? extractRgbTuple(entity.attributes.rgb_color)
     : [255, 208, 138];
@@ -83,7 +102,24 @@ export function EntityControlCard({
     (clampNumber(entity.attributes.brightness, 0, 255, 200) / 255) * 100,
   );
 
+  const openingSensor = linked?.openingSensor;
+  const isLinkedDoor =
+    Boolean(openingSensor) &&
+    (entity.domain === 'switch' ||
+      entity.domain === 'button' ||
+      entity.domain === 'lock' ||
+      entity.domain === 'cover');
+  const isDoorOpen = openingSensor?.state === 'on';
+
+  const powerValue = linked?.powerSensor ? Number(linked.powerSensor.state) : NaN;
+  const hasActivePower = Number.isFinite(powerValue) && powerValue > 5;
+  const batteryValue = linked?.batterySensor ? Number(linked.batterySensor.state) : NaN;
+  const hasLowBattery = Number.isFinite(batteryValue) && batteryValue < 20;
+  const isRunning = linked?.runningSensor?.state === 'on';
+  const hasMotion = linked?.motionSensor?.state === 'on';
+
   const isActive =
+    isDoorOpen ||
     entity.state === 'on' ||
     entity.state === 'playing' ||
     entity.state === 'locked' ||
@@ -93,18 +129,49 @@ export function EntityControlCard({
     entity.state === 'mowing';
 
   const isCycleActive =
-    entity.domain === 'switch' &&
-    entity.state === 'on' &&
-    /lave|charge|recharge|seche|four|lave_vaisselle|alarme/i.test(entity.entity_id);
+    isRunning ||
+    ((customType === 'appliance' || customType === 'charger') && entity.state === 'on') ||
+    (entity.domain === 'switch' &&
+      (hasActivePower ||
+        (entity.state === 'on' &&
+          /lave|charge|recharge|seche|four|lave_vaisselle|alarme/i.test(entity.entity_id))));
 
-  const triggerOneShot = async () => {
-    const service = entity.domain === 'button' ? 'press' : 'turn_on';
+  const triggerAction = async (service: string) => {
     await onCallService(entity.domain, service, entity.entity_id);
     setJustTriggered(true);
     window.setTimeout(() => setJustTriggered(false), 1600);
   };
 
   const renderPrimaryIcon = () => {
+    if (isLinkedDoor) {
+      return isDoorOpen ? (
+        <DoorOpen className="h-5 w-5" />
+      ) : (
+        <DoorClosed className="h-5 w-5" />
+      );
+    }
+    if (customType) {
+      switch (customType) {
+        case 'light':
+          return <Lightbulb className="h-4 w-4" />;
+        case 'appliance':
+          return <WashingMachine className="h-4 w-4" />;
+        case 'garage':
+          return isActive ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />;
+        case 'climate':
+          return <Flame className="h-4 w-4" />;
+        case 'fan':
+          return <Fan className="h-4 w-4" />;
+        case 'media':
+          return <Tv className="h-4 w-4" />;
+        case 'coffee':
+          return <Coffee className="h-4 w-4" />;
+        case 'charger':
+          return <Zap className="h-4 w-4" />;
+        case 'outlet':
+          return <Plug className="h-4 w-4" />;
+      }
+    }
     switch (entity.domain) {
       case 'light':
         return <Lightbulb className="h-4 w-4" />;
@@ -145,6 +212,22 @@ export function EntityControlCard({
   };
 
   const getStatusLabel = (): string => {
+    if (isLinkedDoor && openingSensor) {
+      if (justTriggered) return 'Actionnement…';
+      return isDoorOpen ? 'Ouverte' : 'Fermée';
+    }
+    if (customType === 'light') {
+      if (entity.domain === 'light') {
+        return entity.state === 'on' ? `Allumée · ${brightnessPct}%` : 'Éteinte';
+      }
+      return entity.state === 'on' ? 'Allumée' : 'Éteinte';
+    }
+    if (customType === 'appliance') {
+      return entity.state === 'on' ? 'En marche' : 'Arrêt';
+    }
+    if (customType === 'charger') {
+      return entity.state === 'on' ? 'En charge' : 'Arrêt';
+    }
     switch (entity.domain) {
       case 'light':
         return entity.state === 'on' ? `Allumée · ${brightnessPct}%` : 'Éteinte';
@@ -205,6 +288,16 @@ export function EntityControlCard({
   };
 
   const handleHeaderTap = () => {
+    if (isLinkedDoor) {
+      if (entity.domain === 'button') void triggerAction('press');
+      else if (entity.domain === 'switch') void triggerAction('toggle');
+      else if (entity.domain === 'cover') {
+        void triggerAction(isDoorOpen ? 'close_cover' : 'open_cover');
+      } else if (entity.domain === 'lock') {
+        void triggerAction(entity.state === 'locked' ? 'unlock' : 'lock');
+      }
+      return;
+    }
     switch (entity.domain) {
       case 'light':
       case 'switch':
@@ -228,12 +321,22 @@ export function EntityControlCard({
       case 'scene':
       case 'script':
       case 'button':
-        void triggerOneShot();
+        void triggerAction(entity.domain === 'button' ? 'press' : 'turn_on');
         break;
       default:
         break;
     }
   };
+
+  const hasSensorPills = Boolean(
+    linked?.powerSensor ||
+      (linked?.tempSensor && entity.domain !== 'climate') ||
+      linked?.humiditySensor ||
+      linked?.batterySensor ||
+      isRunning ||
+      hasMotion ||
+      linked?.airSensor,
+  );
 
   return (
     <motion.article
@@ -241,10 +344,26 @@ export function EntityControlCard({
       whileHover={{ y: -2 }}
       className={`glass-card flex flex-col justify-between gap-3.5 p-4 transition-colors ${
         isCycleActive ? 'aura-cycle-pulse' : ''
-      } ${isLightOn ? 'border-amber-300/60 dark:border-amber-400/30' : ''}`}
+      } ${
+        isLinkedDoor && isDoorOpen
+          ? 'border-amber-400/70 dark:border-amber-400/40'
+          : isLinkedDoor && !isDoorOpen
+            ? 'border-emerald-400/40 dark:border-emerald-400/25'
+            : isLightOn
+              ? 'border-amber-300/60 dark:border-amber-400/30'
+              : ''
+      }`}
     >
-      {/* Dynamic halo for active lights */}
-      {isLightOn && (
+      {/* Dynamic halo for active lights or open linked doors */}
+      {isLinkedDoor && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-30 blur-2xl ${
+            isDoorOpen ? 'bg-amber-400' : 'bg-emerald-400'
+          }`}
+        />
+      )}
+      {!isLinkedDoor && isLightOn && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-30 blur-2xl"
@@ -263,12 +382,16 @@ export function EntityControlCard({
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition active:scale-90 ${
               justTriggered
                 ? 'bg-emerald-500 text-white'
-                : isActive
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                  : 'bg-slate-200/75 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                : isLinkedDoor
+                  ? isDoorOpen
+                    ? 'bg-amber-400 text-slate-950 shadow-sm'
+                    : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                  : isActive
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                    : 'bg-slate-200/75 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
             }`}
             style={
-              isLightOn
+              !isLinkedDoor && isLightOn
                 ? {
                     backgroundColor: `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`,
                     color: '#0f172a',
@@ -283,15 +406,23 @@ export function EntityControlCard({
             <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">
               {cleanDisplayName(entity.friendly_name)}
             </p>
-            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+            <p
+              className={`mt-0.5 truncate text-xs font-medium ${
+                isLinkedDoor
+                  ? isDoorOpen
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
               {areaName ? `${areaName} · ` : ''}
               {getStatusLabel()}
             </p>
           </div>
         </button>
 
-        {/* Actions (Pin / Hide / Light color picker) */}
-        <div className="flex shrink-0 items-center gap-1">
+        {/* Actions (Type picker / Light color picker / Pin / Hide) */}
+        <div className="flex shrink-0 items-center gap-0.5">
           {entity.domain === 'light' && (
             <button
               type="button"
@@ -303,6 +434,19 @@ export function EntityControlCard({
               <Sliders className="h-3.5 w-3.5" />
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => onOpenTypePicker(entity)}
+            className={`rounded-lg p-1.5 transition ${
+              customType
+                ? 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
+                : 'text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800'
+            }`}
+            title="Changer la nature de la carte"
+            aria-label={`Changer la nature de ${entity.friendly_name}`}
+          >
+            <Shapes className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => void onTogglePin(entity.entity_id)}
@@ -329,6 +473,95 @@ export function EntityControlCard({
           )}
         </div>
       </div>
+
+      {/* Explicit big action button for linked dry-contact doors / garage doors */}
+      {isLinkedDoor && (
+        <button
+          type="button"
+          onClick={handleHeaderTap}
+          className={`relative flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl text-xs font-semibold transition active:scale-[0.97] ${
+            justTriggered
+              ? 'bg-emerald-500 text-white'
+              : isDoorOpen
+                ? 'bg-amber-400 text-slate-950 shadow-sm hover:bg-amber-500'
+                : 'bg-slate-900 text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900'
+          }`}
+        >
+          {justTriggered ? (
+            <>
+              <Check className="h-4 w-4" />
+              Commande envoyée
+            </>
+          ) : isDoorOpen ? (
+            <>
+              <DoorClosed className="h-4 w-4" />
+              Fermer
+            </>
+          ) : (
+            <>
+              <DoorOpen className="h-4 w-4" />
+              Ouvrir
+            </>
+          )}
+        </button>
+      )}
+
+      {/* Universal linked sensor badges (Power, Temp, Humidity, Battery, Cycle, Motion, Air) */}
+      {hasSensorPills && (
+        <div className="relative flex flex-wrap items-center gap-1.5">
+          {linked?.powerSensor && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-amber-800 dark:text-amber-200">
+              <Zap className="h-3 w-3" />
+              {linked.powerSensor.state} {linked.powerSensor.unit ?? 'W'}
+            </span>
+          )}
+          {linked?.tempSensor && entity.domain !== 'climate' && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-orange-800 dark:text-orange-200">
+              <Thermometer className="h-3 w-3" />
+              {formatTemperature(linked.tempSensor.state)}
+              {linked.tempSensor.unit ?? '°C'}
+            </span>
+          )}
+          {linked?.humiditySensor && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-sky-800 dark:text-sky-200">
+              <Droplets className="h-3 w-3" />
+              {linked.humiditySensor.state}
+              {linked.humiditySensor.unit ?? '%'}
+            </span>
+          )}
+          {isRunning && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-800 dark:text-cyan-200">
+              <Activity className="h-3 w-3" />
+              En cycle
+            </span>
+          )}
+          {hasMotion && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800 dark:text-indigo-200">
+              <Activity className="h-3 w-3" />
+              Mouvement
+            </span>
+          )}
+          {linked?.airSensor && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-800 dark:text-emerald-200">
+              <Wind className="h-3 w-3" />
+              {linked.airSensor.state} {linked.airSensor.unit ?? ''}
+            </span>
+          )}
+          {linked?.batterySensor && (
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                hasLowBattery
+                  ? 'bg-rose-500/20 text-rose-700 dark:text-rose-200'
+                  : 'bg-slate-900/5 text-slate-600 dark:bg-white/10 dark:text-slate-300'
+              }`}
+            >
+              <BatteryLow className="h-3 w-3" />
+              {linked.batterySensor.state}
+              {linked.batterySensor.unit ?? '%'}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Inline domain-specific controls (zero modal needed) */}
       {entity.domain === 'light' && isLightOn && (

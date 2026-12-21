@@ -39,6 +39,7 @@ export const HAEntitySchema = z.object({
   state: z.string().max(128),
   friendly_name: z.string().max(160),
   area_id: z.string().max(64).default(''),
+  device_id: z.string().max(64).optional(),
   device_class: z.string().max(64).optional(),
   entity_category: z.string().max(32).optional(),
   unit: z.string().max(24).optional(),
@@ -55,11 +56,26 @@ export const HAAreaSchema = z.object({
 });
 export type HAArea = z.infer<typeof HAAreaSchema>;
 
+export const CustomEntityTypeSchema = z.enum([
+  '',
+  'light',
+  'appliance',
+  'garage',
+  'climate',
+  'fan',
+  'media',
+  'coffee',
+  'charger',
+  'outlet',
+]);
+export type CustomEntityType = z.infer<typeof CustomEntityTypeSchema>;
+
 export const EntityPreferenceSchema = z.object({
   entity_id: z.string().regex(/^[a-z0-9_]+\.[a-z0-9_]+$/),
   pinned: z.boolean(),
   hidden: z.boolean(),
   sort_order: z.number().int(),
+  custom_type: CustomEntityTypeSchema.optional().default(''),
   updated_at: z.string(),
 });
 export type EntityPreference = z.infer<typeof EntityPreferenceSchema>;

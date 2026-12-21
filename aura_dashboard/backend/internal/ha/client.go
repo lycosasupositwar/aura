@@ -40,8 +40,9 @@ type Client struct {
 	addons    []supervisorAddon
 	panelPath string
 	entArea   map[string]string // entity_id -> area_id
-	entCat   map[string]string // entity_id -> entity_category
-	devArea  map[string]string // device_id -> area_id
+	entDevice map[string]string // entity_id -> device_id
+	entCat    map[string]string // entity_id -> entity_category
+	devArea   map[string]string // device_id -> area_id
 
 	hubMu   sync.RWMutex
 	clients map[*wsClient]struct{}
@@ -71,8 +72,9 @@ func NewClient(token string, demoMode bool, store *storage.Store, logger *slog.L
 		entities:  make(map[string]HAEntity),
 		panelPath: "/aura_dashboard",
 		entArea:   make(map[string]string),
-		entCat:   make(map[string]string),
-		devArea:  make(map[string]string),
+		entDevice: make(map[string]string),
+		entCat:    make(map[string]string),
+		devArea:   make(map[string]string),
 		clients:  make(map[*wsClient]struct{}),
 	}
 	if c.demoMode {
@@ -316,6 +318,13 @@ func (c *Client) handleEntitiesResult(raw json.RawMessage) {
 				c.entities[e.EntityID] = existing
 			}
 		}
+		if e.DeviceID != "" {
+			c.entDevice[e.EntityID] = e.DeviceID
+			if existing, ok := c.entities[e.EntityID]; ok {
+				existing.DeviceID = e.DeviceID
+				c.entities[e.EntityID] = existing
+			}
+		}
 		if e.EntityCategory != "" {
 			c.entCat[e.EntityID] = e.EntityCategory
 		}
@@ -362,6 +371,7 @@ func (c *Client) ingestState(ctx context.Context, rs rawState, notifyDiscovery b
 
 	c.mu.RLock()
 	areaID := c.entArea[rs.EntityID]
+	deviceID := c.entDevice[rs.EntityID]
 	category := c.entCat[rs.EntityID]
 	c.mu.RUnlock()
 
@@ -406,6 +416,7 @@ func (c *Client) ingestState(ctx context.Context, rs rawState, notifyDiscovery b
 		State:          rs.State,
 		FriendlyName:   friendlyName,
 		AreaID:         areaID,
+		DeviceID:       deviceID,
 		DeviceClass:    deviceClass,
 		EntityCategory: category,
 		Unit:           unit,

@@ -1,5 +1,5 @@
 name: "Aura Dashboard"
-version: "1.2.0"
+version: "1.4.0"
 slug: "aura_dashboard"
 description: "Dashboard Home Assistant intelligent, auto-découvrant, auto-apprenant, ultra-sécurisé et design épuré via Ingress (compilation locale sans GHCR)."
 url: "https://github.com/lycosasupositwar/aura"

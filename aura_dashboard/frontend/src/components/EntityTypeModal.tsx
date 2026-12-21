@@ -1,0 +1,190 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import {
+  Coffee,
+  DoorClosed,
+  Fan,
+  Flame,
+  Lightbulb,
+  Plug,
+  Sparkles,
+  Tv,
+  WashingMachine,
+  X,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
+import type { CustomEntityType, HAEntity } from '../schemas/ha';
+import { cleanDisplayName } from '../utils/security';
+
+interface EntityTypeModalProps {
+  entity: HAEntity | null;
+  currentType: CustomEntityType;
+  onSelect: (entityId: string, type: CustomEntityType) => Promise<void>;
+  onClose: () => void;
+}
+
+const TYPE_OPTIONS: Array<{
+  value: CustomEntityType;
+  label: string;
+  desc: string;
+  icon: LucideIcon;
+  color: string;
+}> = [
+  {
+    value: '',
+    label: 'Automatique',
+    desc: 'Détection d’origine',
+    icon: Sparkles,
+    color: 'text-indigo-500 bg-indigo-500/15',
+  },
+  {
+    value: 'light',
+    label: 'Lampe',
+    desc: 'Halo ambre & onglet Lumières',
+    icon: Lightbulb,
+    color: 'text-amber-500 bg-amber-500/15',
+  },
+  {
+    value: 'appliance',
+    label: 'Machine',
+    desc: 'Lave-linge, four, cycle…',
+    icon: WashingMachine,
+    color: 'text-cyan-500 bg-cyan-500/15',
+  },
+  {
+    value: 'garage',
+    label: 'Garage / Porte',
+    desc: 'Portail, contact sec',
+    icon: DoorClosed,
+    color: 'text-emerald-500 bg-emerald-500/15',
+  },
+  {
+    value: 'climate',
+    label: 'Chauffage',
+    desc: 'Radiateur, pompe, clim',
+    icon: Flame,
+    color: 'text-orange-500 bg-orange-500/15',
+  },
+  {
+    value: 'fan',
+    label: 'Ventilateur',
+    desc: 'VMC, brassage d’air',
+    icon: Fan,
+    color: 'text-sky-500 bg-sky-500/15',
+  },
+  {
+    value: 'media',
+    label: 'TV / Média',
+    desc: 'Écran, ampli, console',
+    icon: Tv,
+    color: 'text-violet-500 bg-violet-500/15',
+  },
+  {
+    value: 'coffee',
+    label: 'Café / Cuisine',
+    desc: 'Cafetière, bouilloire',
+    icon: Coffee,
+    color: 'text-amber-700 dark:text-amber-300 bg-amber-600/15',
+  },
+  {
+    value: 'charger',
+    label: 'Recharge',
+    desc: 'Station, vélo, batterie',
+    icon: Zap,
+    color: 'text-lime-600 dark:text-lime-300 bg-lime-500/15',
+  },
+  {
+    value: 'outlet',
+    label: 'Prise',
+    desc: 'Prise murale simple',
+    icon: Plug,
+    color: 'text-slate-600 dark:text-slate-300 bg-slate-500/15',
+  },
+];
+
+export function EntityTypeModal({
+  entity,
+  currentType,
+  onSelect,
+  onClose,
+}: EntityTypeModalProps) {
+  return (
+    <AnimatePresence>
+      {entity && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center p-4 sm:items-center">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
+            onClick={onClose}
+          />
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+            className="glass-modal relative z-10 max-h-[85vh] w-full max-w-md overflow-y-auto p-6"
+          >
+            <div className="mb-5 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-400">
+                  Nature de la carte
+                </p>
+                <h2 className="truncate text-lg font-semibold text-slate-900 dark:text-white">
+                  {cleanDisplayName(entity.friendly_name)}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-full p-1.5 text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                aria-label="Fermer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {TYPE_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = currentType === opt.value;
+                return (
+                  <button
+                    key={opt.value || 'auto'}
+                    type="button"
+                    onClick={() => {
+                      void onSelect(entity.entity_id, opt.value);
+                      onClose();
+                    }}
+                    className={`flex min-h-[64px] items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-95 ${
+                      active
+                        ? 'border-amber-400 bg-amber-500/15 ring-2 ring-amber-400/30'
+                        : 'border-white/60 bg-white/65 hover:bg-white/90 dark:border-white/10 dark:bg-slate-800/60 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${opt.color}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                        {opt.label}
+                      </p>
+                      <p className="truncate text-[10px] text-slate-500 dark:text-slate-400">
+                        {opt.desc}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}

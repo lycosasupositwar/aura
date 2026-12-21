@@ -18,11 +18,12 @@ type Store struct {
 }
 
 type EntityPreference struct {
-	EntityID  string `json:"entity_id"`
-	Pinned    bool   `json:"pinned"`
-	Hidden    bool   `json:"hidden"`
-	SortOrder int    `json:"sort_order"`
-	UpdatedAt string `json:"updated_at"`
+	EntityID   string `json:"entity_id"`
+	Pinned     bool   `json:"pinned"`
+	Hidden     bool   `json:"hidden"`
+	SortOrder  int    `json:"sort_order"`
+	CustomType string `json:"custom_type,omitempty"`
+	UpdatedAt  string `json:"updated_at"`
 }
 
 type ContextualScore struct {
@@ -122,12 +123,51 @@ func (s *Store) migrate(ctx context.Context) error {
 			return fmt.Errorf("migrate sqlite: %w", err)
 		}
 	}
+
+	// Non-destructive column migration for existing databases.
+	if err := s.ensurePreferenceColumn(ctx, "custom_type", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Store) ensurePreferenceColumn(ctx context.Context, colName, colDef string) error {
+	rows, err := s.db.QueryContext(ctx, `PRAGMA table_info(entity_preferences)`)
+	if err != nil {
+		return fmt.Errorf("inspect entity_preferences: %w", err)
+	}
+	defer rows.Close()
+
+	found := false
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if name == colName {
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if found {
+		return nil
+	}
+	// colName and colDef are strictly hardcoded constants in migrate().
+	_, err = s.db.ExecContext(ctx, fmt.Sprintf("ALTER TABLE entity_preferences ADD COLUMN %s %s", colName, colDef))
+	if err != nil {
+		return fmt.Errorf("add column %s: %w", colName, err)
+	}
 	return nil
 }
 
 func (s *Store) GetPreferences(ctx context.Context) ([]EntityPreference, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT entity_id, pinned, hidden, sort_order, updated_at
+		`SELECT entity_id, pinned, hidden, sort_order, custom_type, updated_at
 		 FROM entity_preferences
 		 ORDER BY sort_order ASC, entity_id ASC`,
 	)
@@ -140,7 +180,7 @@ func (s *Store) GetPreferences(ctx context.Context) ([]EntityPreference, error) 
 	for rows.Next() {
 		var p EntityPreference
 		var pinned, hidden int
-		if err := rows.Scan(&p.EntityID, &pinned, &hidden, &p.SortOrder, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.EntityID, &pinned, &hidden, &p.SortOrder, &p.CustomType, &p.UpdatedAt); err != nil {
 			return nil, err
 		}
 		p.Pinned = pinned != 0
@@ -150,7 +190,7 @@ func (s *Store) GetPreferences(ctx context.Context) ([]EntityPreference, error) 
 	return prefs, rows.Err()
 }
 
-func (s *Store) UpsertEntityPreference(ctx context.Context, entityID string, pinned, hidden bool, sortOrder int) error {
+func (s *Store) UpsertEntityPreference(ctx context.Context, entityID string, pinned, hidden bool, sortOrder int, customType string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	pVal, hVal := 0, 0
 	if pinned {
@@ -160,14 +200,15 @@ func (s *Store) UpsertEntityPreference(ctx context.Context, entityID string, pin
 		hVal = 1
 	}
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO entity_preferences (entity_id, pinned, hidden, sort_order, updated_at)
-		 VALUES (?, ?, ?, ?, ?)
+		`INSERT INTO entity_preferences (entity_id, pinned, hidden, sort_order, custom_type, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(entity_id) DO UPDATE SET
 			pinned = excluded.pinned,
 			hidden = excluded.hidden,
 			sort_order = excluded.sort_order,
+			custom_type = excluded.custom_type,
 			updated_at = excluded.updated_at`,
-		entityID, pVal, hVal, sortOrder, now,
+		entityID, pVal, hVal, sortOrder, customType, now,
 	)
 	return err
 }

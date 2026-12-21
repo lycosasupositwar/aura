@@ -13,9 +13,11 @@ import { EntityControlCard } from './components/EntityControlCard';
 import { RoomDetailModal } from './components/RoomDetailModal';
 import { LightControlModal } from './components/LightControlModal';
 import { AlarmControlModal } from './components/AlarmControlModal';
+import { EntityTypeModal } from './components/EntityTypeModal';
 import { InboxDrawer } from './components/InboxDrawer';
 import type { HAArea, HAEntity } from './schemas/ha';
 import { isNoiseEntity } from './utils/security';
+import { buildEntitySensorLinks } from './utils/entityLinks';
 
 const CONTROLLABLE_DOMAINS = new Set([
   'light',
@@ -52,6 +54,7 @@ export default function App() {
   const [selectedArea, setSelectedArea] = useState<HAArea | null>(null);
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
   const [selectedAlarmId, setSelectedAlarmId] = useState<string | null>(null);
+  const [typePickerEntityId, setTypePickerEntityId] = useState<string | null>(null);
   const [hour, setHour] = useState(() => new Date().getHours());
 
   useEffect(() => {
@@ -85,6 +88,13 @@ export default function App() {
     [visibleEntities],
   );
 
+  // Universal auto-linking engine: pairs actuators with their related sensors
+  // (dry-contact door triggers <-> door sensors, plugs <-> power, TRVs <-> temp, etc.)
+  const linkedMap = useMemo(
+    () => buildEntitySensorLinks(visibleEntities, ha.areas),
+    [visibleEntities, ha.areas],
+  );
+
   const weatherEntity = useMemo(
     () => visibleEntities.find((e) => e.domain === 'weather'),
     [visibleEntities],
@@ -101,8 +111,12 @@ export default function App() {
   );
 
   const allLights = useMemo(
-    () => visibleEntities.filter((e) => e.domain === 'light'),
-    [visibleEntities],
+    () =>
+      visibleEntities.filter(
+        (e) =>
+          e.domain === 'light' || ha.preferences[e.entity_id]?.custom_type === 'light',
+      ),
+    [visibleEntities, ha.preferences],
   );
 
   const activeLights = useMemo(
@@ -111,8 +125,14 @@ export default function App() {
   );
 
   const climateAndCovers = useMemo(
-    () => visibleEntities.filter((e) => e.domain === 'climate' || e.domain === 'cover'),
-    [visibleEntities],
+    () =>
+      visibleEntities.filter(
+        (e) =>
+          e.domain === 'climate' ||
+          e.domain === 'cover' ||
+          ha.preferences[e.entity_id]?.custom_type === 'climate',
+      ),
+    [visibleEntities, ha.preferences],
   );
 
   const scenesAndButtons = useMemo(
@@ -133,10 +153,15 @@ export default function App() {
 
   const mediaAndHome = useMemo(
     () =>
-      visibleEntities.filter((e) =>
-        ['media_player', 'vacuum', 'lawn_mower', 'fan', 'lock'].includes(e.domain),
-      ),
-    [visibleEntities],
+      visibleEntities.filter((e) => {
+        const ct = ha.preferences[e.entity_id]?.custom_type ?? '';
+        return (
+          ['media_player', 'vacuum', 'lawn_mower', 'fan', 'lock'].includes(e.domain) ||
+          ct === 'media' ||
+          ct === 'fan'
+        );
+      }),
+    [visibleEntities, ha.preferences],
   );
 
   const unassignedEntities = useMemo(
@@ -175,13 +200,17 @@ export default function App() {
 
   const activeAppliances = useMemo(
     () =>
-      visibleEntities.filter(
-        (e) =>
+      visibleEntities.filter((e) => {
+        if (e.state !== 'on') return false;
+        const ct = ha.preferences[e.entity_id]?.custom_type ?? '';
+        if (ct === 'appliance' || ct === 'charger') return true;
+        return (
           e.domain === 'switch' &&
-          e.state === 'on' &&
-          /lave|charge|recharge|seche|four|lave_vaisselle|alarme/i.test(e.entity_id),
-      ),
-    [visibleEntities],
+          ct !== 'light' &&
+          /lave|charge|recharge|seche|four|lave_vaisselle|alarme/i.test(e.entity_id)
+        );
+      }),
+    [visibleEntities, ha.preferences],
   );
 
   // Dynamic navigation tabs (only shown when matching devices exist).
@@ -248,8 +277,9 @@ export default function App() {
 
     for (const sc of ha.scores) push(byId.get(sc.entity_id));
 
-    // Auto-fill with the most useful daily controls (active lights first, then climates, covers, media, locks, switches).
+    // Auto-fill with the most useful daily controls (linked doors/garages & active lights first).
     const priorities = [
+      (e: HAEntity) => Boolean(linkedMap.get(e.entity_id)?.openingSensor),
       (e: HAEntity) => e.domain === 'light' && e.state === 'on',
       (e: HAEntity) => e.domain === 'climate',
       (e: HAEntity) => e.domain === 'cover',
@@ -267,7 +297,7 @@ export default function App() {
     }
 
     return list;
-  }, [visibleEntities, controllableEntities, ha.preferences, ha.scores]);
+  }, [visibleEntities, controllableEntities, linkedMap, ha.preferences, ha.scores]);
 
   // Adaptive Bento Grid spans (stable order preserving muscle memory).
   const bentoRooms = useMemo(() => {
@@ -297,6 +327,14 @@ export default function App() {
     [ha.entities, selectedAlarmId],
   );
 
+  const typePickerEntity = useMemo<HAEntity | null>(
+    () =>
+      typePickerEntityId
+        ? ha.entities.find((e) => e.entity_id === typePickerEntityId) ?? null
+        : null,
+    [ha.entities, typePickerEntityId],
+  );
+
   const selectedAreaEntities = useMemo(
     () =>
       selectedArea
@@ -307,7 +345,7 @@ export default function App() {
 
   const handleToggleRoomLights = async (lights: HAEntity[], turnOn: boolean) => {
     const service = turnOn ? 'turn_on' : 'turn_off';
-    await Promise.all(lights.map((l) => ha.callService('light', service, l.entity_id)));
+    await Promise.all(lights.map((l) => ha.callService(l.domain, service, l.entity_id)));
   };
 
   const renderControlGrid = (list: HAEntity[], emptyMessage: string) => {
@@ -326,10 +364,12 @@ export default function App() {
             entity={ent}
             areaName={areaNameById.get(ent.area_id)}
             preference={ha.preferences[ent.entity_id]}
+            linked={linkedMap.get(ent.entity_id)}
             editMode={editMode}
             onCallService={ha.callService}
             onOpenLight={(e) => setSelectedLightId(e.entity_id)}
             onOpenAlarm={(e) => setSelectedAlarmId(e.entity_id)}
+            onOpenTypePicker={(e) => setTypePickerEntityId(e.entity_id)}
             onTogglePin={ha.togglePin}
             onToggleHide={ha.toggleHide}
           />
@@ -457,6 +497,8 @@ export default function App() {
                     key={area.area_id}
                     area={area}
                     entities={roomEntities}
+                    preferences={ha.preferences}
+                    linkedMap={linkedMap}
                     spanClass={spanClass}
                     onOpenRoom={setSelectedArea}
                     onToggleRoomLights={handleToggleRoomLights}
@@ -566,6 +608,17 @@ export default function App() {
         entity={selectedAlarm}
         onClose={() => setSelectedAlarmId(null)}
         onCallService={ha.callService}
+      />
+
+      <EntityTypeModal
+        entity={typePickerEntity}
+        currentType={
+          typePickerEntity
+            ? ha.preferences[typePickerEntity.entity_id]?.custom_type ?? ''
+            : ''
+        }
+        onSelect={ha.setCustomType}
+        onClose={() => setTypePickerEntityId(null)}
       />
 
       <InboxDrawer

@@ -8,6 +8,7 @@ type HAEntity struct {
 	State          string         `json:"state"`
 	FriendlyName   string         `json:"friendly_name"`
 	AreaID         string         `json:"area_id"`
+	DeviceID       string         `json:"device_id,omitempty"`
 	DeviceClass    string         `json:"device_class,omitempty"`
 	EntityCategory string         `json:"entity_category,omitempty"`
 	Unit           string         `json:"unit,omitempty"`

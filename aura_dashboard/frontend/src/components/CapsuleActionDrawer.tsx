@@ -55,7 +55,7 @@ export function CapsuleActionDrawer({
 }: CapsuleActionDrawerProps) {
   const handleTurnOffAllLights = async () => {
     await Promise.all(
-      activeLights.map((light) => onCallService('light', 'turn_off', light.entity_id)),
+      activeLights.map((light) => onCallService(light.domain, 'turn_off', light.entity_id)),
     );
     onClose();
   };

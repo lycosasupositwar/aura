@@ -180,11 +180,12 @@ func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request
 	}
 
 	var req struct {
-		EntityID  *string `json:"entity_id"`
-		Pinned    *bool   `json:"pinned"`
-		Hidden    *bool   `json:"hidden"`
-		SortOrder *int    `json:"sort_order"`
-		Theme     *string `json:"theme"`
+		EntityID   *string `json:"entity_id"`
+		Pinned     *bool   `json:"pinned"`
+		Hidden     *bool   `json:"hidden"`
+		SortOrder  *int    `json:"sort_order"`
+		CustomType *string `json:"custom_type"`
+		Theme      *string `json:"theme"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json payload"})
@@ -220,7 +221,15 @@ func (h *Handler) handleUpdatePreferences(w http.ResponseWriter, r *http.Request
 		if req.SortOrder != nil {
 			sortOrder = *req.SortOrder
 		}
-		if err := h.store.UpsertEntityPreference(ctx, *req.EntityID, pinned, hidden, sortOrder); err != nil {
+		customType := ""
+		if req.CustomType != nil {
+			if !security.IsValidCustomType(*req.CustomType) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid custom_type"})
+				return
+			}
+			customType = *req.CustomType
+		}
+		if err := h.store.UpsertEntityPreference(ctx, *req.EntityID, pinned, hidden, sortOrder, customType); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
 			return
 		}
@@ -296,7 +305,7 @@ func (h *Handler) handleInboxAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status == "dismissed" {
-		_ = h.store.UpsertEntityPreference(r.Context(), req.EntityID, false, true, 0)
+		_ = h.store.UpsertEntityPreference(r.Context(), req.EntityID, false, true, 0, "")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
