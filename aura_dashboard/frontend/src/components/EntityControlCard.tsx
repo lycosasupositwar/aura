@@ -46,8 +46,10 @@ import {
   cleanDisplayName,
   extractRgbTuple,
   formatTemperature,
+  isGarageEntity,
 } from '../utils/security';
 import type { LinkedSensorInfo } from '../utils/entityLinks';
+import { GarageDoorIcon } from './GarageDoorIcon';
 
 interface EntityControlCardProps {
   entity: HAEntity;
@@ -107,11 +109,15 @@ export function EntityControlCard({
   const openingSensor = linked?.openingSensor;
   const isLinkedDoor =
     Boolean(openingSensor) &&
+    (customType === '' || customType === 'garage') &&
     (entity.domain === 'switch' ||
       entity.domain === 'button' ||
       entity.domain === 'lock' ||
       entity.domain === 'cover');
   const isDoorOpen = openingSensor?.state === 'on';
+  const isGarageDoor =
+    (isLinkedDoor && isGarageEntity(entity, areaName, openingSensor)) ||
+    customType === 'garage';
 
   const powerValue = linked?.powerSensor ? Number(linked.powerSensor.state) : NaN;
   const hasActivePower = Number.isFinite(powerValue) && powerValue > 5;
@@ -145,6 +151,9 @@ export function EntityControlCard({
   };
 
   const renderPrimaryIcon = () => {
+    if (isGarageDoor && isLinkedDoor) {
+      return <GarageDoorIcon isOpen={isDoorOpen} isMoving={justTriggered} size="md" />;
+    }
     if (isLinkedDoor) {
       return isDoorOpen ? (
         <DoorOpen className="h-5 w-5" />
@@ -159,7 +168,7 @@ export function EntityControlCard({
         case 'appliance':
           return <WashingMachine className="h-4 w-4" />;
         case 'garage':
-          return isActive ? <DoorOpen className="h-4 w-4" /> : <DoorClosed className="h-4 w-4" />;
+          return <GarageDoorIcon isOpen={isActive} size="md" />;
         case 'climate':
           return <Flame className="h-4 w-4" />;
         case 'fan':
@@ -481,6 +490,13 @@ export function EntityControlCard({
         </div>
       </div>
 
+      {/* Animated sectional garage door banner */}
+      {isLinkedDoor && isGarageDoor && (
+        <div className="relative">
+          <GarageDoorIcon isOpen={isDoorOpen} isMoving={justTriggered} size="banner" />
+        </div>
+      )}
+
       {/* Explicit big action button for linked dry-contact doors / garage doors */}
       {isLinkedDoor && (
         <button
@@ -501,7 +517,11 @@ export function EntityControlCard({
             </>
           ) : isDoorOpen ? (
             <>
-              <DoorClosed className="h-4 w-4" />
+              {isGarageDoor ? (
+                <GarageDoorIcon isOpen={false} size="sm" />
+              ) : (
+                <DoorClosed className="h-4 w-4" />
+              )}
               Fermer
             </>
           ) : (

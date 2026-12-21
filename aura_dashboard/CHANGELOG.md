@@ -1,5 +1,24 @@
 # Changelog — Aura Dashboard
 
+## 1.10.0
+- **Porte de garage sectionnelle animée (`GarageDoorIcon.tsx`) :**
+  - Visuel SVG dédié totalement distinct d’une porte classique : toit architectural, rails, **4 lames sectionnelles animées** qui coulissent verticalement à ressort, **silhouette de voiture avec phares** révélée à l’ouverture et **LED de statut** (émeraude fermée / ambre ouverte / cyan clignotant en mouvement).
+  - Bandeau animé directement sur la carte `EntityControlCard` + icône sectionnelle compacte dans les boutons des cartes de pièces (`BentoRoomCard`).
+- **Renommage intelligent automatique (`cleanDisplayName`) :** suppression automatique des suffixes techniques (`Trigger`, `Contact sec`, `Impulsion`, `Relais`, `Binary sensor`, `Switch`, `Button`, `Capteur`, doublons de mots) et reformulation naturelle française (ex. `Porte_garage_Trigger` → **`Porte de garage`**).
+
+## 1.9.2
+- **Priorité absolue au design choisi (`custom_type`) :** dans `EntityControlCard` et `BentoRoomCard`, le mode porte (`Ouvrir / Fermer`) est désormais strictement ignoré dès qu’une autre nature est choisie (ex. **Lampe**), affichant immédiatement l’icône, le halo et le contrôle correspondants.
+
+## 1.9.1
+- **Correctif relais muraux / NSPanel (`entityLinks.ts`) :** retrait de `relay`, `relais`, `contact`, `bouton`, `button` des règles de détection de porte — les relais d’éclairage (ex. NSPanel dans le couloir) ne sont plus jamais associés à tort à un capteur d’ouverture. `trigger`/`impulsion` ne déclenche un lien porte que dans un contexte *garage/portail*.
+- **Respect de la nature choisie (`custom_type`) :** si une entité est classée manuellement en **Lampe** (ou autre que **Garage / Porte**), elle ne redevient jamais une porte.
+- **Inspection rapide de l’`entity_id` (`EntityTypeModal.tsx`) :** cliquer sur l’icône **Formes** d’une carte affiche désormais son `entity_id` exact ainsi que tous les capteurs liés automatiquement.
+
+## 1.9.0
+- **Nouvelle introduction Aurore Boréale (`AuroraIntro.tsx`) :**
+  - Remplace l’animation de fusée par une séquence épurée et cinématique d’**aurores boréales** 100 % procédurale (nette en Full HD / 4K Retina, 0 Mo d’image externe) : 5 rideaux de lumière polaire ondulants (émeraude, cyan, indigo, pointe ambre) en temps réel 60 FPS, ciel nordique étoilé, étoile filante, poussières lumineuses, silhouette montagneuse et apparition du prisme **AURA** (*« Bienvenue chez vous »*).
+  - Jouée automatiquement au premier lancement (`intro_seen` en SQLite), bouton **Passer** et bouton **Revoir l’introduction Aurore** dans **Paramètres & Inbox**.
+
 ## 1.8.1
 - **Correctif association Porte de garage / Prise (`entityLinks.ts`) :**
   - Les prises connectées (`prise`, `plug`, `socket`, `multiprise`, `outlet` sans mot-clé `trigger`/`contact`/`impulsion`/`relais`) ne sont plus jamais détectées à tort comme des portes de garage.

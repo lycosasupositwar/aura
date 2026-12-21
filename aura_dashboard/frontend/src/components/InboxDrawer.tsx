@@ -6,7 +6,6 @@ import {
   Link2,
   Monitor,
   Moon,
-  Rocket,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -338,8 +337,8 @@ export function InboxDrawer({
                   onClick={onReplayIntro}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl border border-indigo-300/60 bg-indigo-500/10 px-4 py-2.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-500/30 dark:text-indigo-200"
                 >
-                  <Rocket className="h-4 w-4" />
-                  Revoir l’animation de décollage
+                  <Sparkles className="h-4 w-4" />
+                  Revoir l’introduction Aurore
                 </button>
                 {!confirmReset ? (
                   <button

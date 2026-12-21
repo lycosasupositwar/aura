@@ -1,4 +1,4 @@
-import type { HAArea, HAEntity } from '../schemas/ha';
+import type { EntityPreference, HAArea, HAEntity } from '../schemas/ha';
 
 export interface LinkedSensorInfo {
   openingSensor?: HAEntity;
@@ -28,11 +28,10 @@ const CONTROLLABLE_DOMAINS = new Set([
   'alarm_control_panel',
 ]);
 
-const DOOR_ACTUATOR_RE =
-  /(porte|garage|portail|gate|barri[eè]re|trigger|contact|impulsion|ouverture|shutter|door)/i;
+const DOOR_ACTUATOR_RE = /(porte|garage|portail|gate|barri[eè]re|door)/i;
 
 const PLUG_NAME_RE = /\b(prise|plug|socket|multiprise|outlet)\b/i;
-const TRIGGER_RE = /(trigger|contact|impulsion|bouton|button|relais|relay)/i;
+const TRIGGER_RE = /(trigger|impulsion)/i;
 const GARAGE_RE = /(garage|portail|gate|barri[eè]re)/i;
 
 // Generic & room words excluded from Tier-2 token matching so unrelated devices
@@ -124,7 +123,11 @@ function isSmartPlug(ent: HAEntity): boolean {
   return ent.domain === 'switch' && PLUG_NAME_RE.test(hay) && !TRIGGER_RE.test(hay);
 }
 
-function isDoorActuatorEntity(ent: HAEntity): boolean {
+function isDoorActuatorEntity(
+  ent: HAEntity,
+  areaName: string,
+  customType: string,
+): boolean {
   if (
     ent.domain !== 'switch' &&
     ent.domain !== 'button' &&
@@ -133,10 +136,14 @@ function isDoorActuatorEntity(ent: HAEntity): boolean {
   ) {
     return false;
   }
+  // Explicit user override wins (e.g. NSPanel relay set to "light" never becomes a door).
+  if (customType === 'garage') return true;
+  if (customType !== '') return false;
   // Never treat a smart plug (e.g. "Prise porte garage") as a door actuator.
   if (isSmartPlug(ent)) return false;
   const hay = `${ent.entity_id} ${ent.friendly_name}`;
-  return DOOR_ACTUATOR_RE.test(hay) || TRIGGER_RE.test(hay);
+  if (DOOR_ACTUATOR_RE.test(hay)) return true;
+  return TRIGGER_RE.test(hay) && GARAGE_RE.test(`${hay} ${areaName}`);
 }
 
 function doorActuatorPriority(ent: HAEntity): number {
@@ -222,6 +229,7 @@ function hasAnySensor(info: LinkedSensorInfo): boolean {
 export function buildEntitySensorLinks(
   entities: HAEntity[],
   areas: HAArea[],
+  preferences?: Record<string, EntityPreference>,
 ): Map<string, LinkedSensorInfo> {
   const result = new Map<string, LinkedSensorInfo>();
   const sensors = entities.filter(
@@ -262,9 +270,9 @@ export function buildEntitySensorLinks(
   for (const ent of controllables) {
     const info: LinkedSensorInfo = { isGarageOrDoor: false };
     const entTokens = normalizeTokens(`${ent.entity_id} ${ent.friendly_name}`);
-    const isDoorActuator = isDoorActuatorEntity(ent);
-
     const areaName = areaNameById.get(ent.area_id) ?? '';
+    const customType = preferences?.[ent.entity_id]?.custom_type ?? '';
+    const isDoorActuator = isDoorActuatorEntity(ent, areaName, customType);
     const isGarageContext =
       GARAGE_RE.test(ent.entity_id) ||
       GARAGE_RE.test(ent.friendly_name) ||

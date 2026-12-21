@@ -17,10 +17,12 @@ import {
 } from 'lucide-react';
 import type { CustomEntityType, HAEntity } from '../schemas/ha';
 import { cleanDisplayName } from '../utils/security';
+import type { LinkedSensorInfo } from '../utils/entityLinks';
 
 interface EntityTypeModalProps {
   entity: HAEntity | null;
   currentType: CustomEntityType;
+  linked?: LinkedSensorInfo;
   onSelect: (entityId: string, type: CustomEntityType) => Promise<void>;
   onClose: () => void;
 }
@@ -121,9 +123,26 @@ const TYPE_OPTIONS: Array<{
 export function EntityTypeModal({
   entity,
   currentType,
+  linked,
   onSelect,
   onClose,
 }: EntityTypeModalProps) {
+  const linkedSummary: Array<{ label: string; entityId: string }> = [];
+  if (linked?.openingSensor) {
+    linkedSummary.push({ label: 'Ouverture', entityId: linked.openingSensor.entity_id });
+  }
+  if (linked?.powerSensor) {
+    linkedSummary.push({ label: 'Puissance', entityId: linked.powerSensor.entity_id });
+  }
+  if (linked?.tempSensor) {
+    linkedSummary.push({ label: 'Température', entityId: linked.tempSensor.entity_id });
+  }
+  if (linked?.humiditySensor) {
+    linkedSummary.push({ label: 'Humidité', entityId: linked.humiditySensor.entity_id });
+  }
+  if (linked?.batterySensor) {
+    linkedSummary.push({ label: 'Batterie', entityId: linked.batterySensor.entity_id });
+  }
   return (
     <AnimatePresence>
       {entity && (
@@ -144,7 +163,7 @@ export function EntityTypeModal({
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
             className="glass-modal relative z-10 max-h-[85vh] w-full max-w-md overflow-y-auto p-6"
           >
-            <div className="mb-5 flex items-start justify-between gap-3">
+            <div className="mb-4 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-400">
                   Nature de la carte
@@ -161,6 +180,24 @@ export function EntityTypeModal({
               >
                 <X className="h-4 w-4" />
               </button>
+            </div>
+
+            {/* Diagnostic entity_id & auto-linked sensors preview */}
+            <div className="mb-4 space-y-1 rounded-2xl border border-white/50 bg-slate-900/5 px-3 py-2 text-[11px] text-slate-600 dark:border-white/10 dark:bg-slate-950/50 dark:text-slate-300">
+              <p className="truncate font-mono select-all">
+                <span className="font-sans font-semibold text-slate-500 dark:text-slate-400">
+                  ID :{' '}
+                </span>
+                {entity.entity_id}
+              </p>
+              {linkedSummary.map((item) => (
+                <p key={item.entityId} className="truncate font-mono select-all">
+                  <span className="font-sans font-semibold text-indigo-600 dark:text-indigo-300">
+                    Lié ({item.label}) :{' '}
+                  </span>
+                  {item.entityId}
+                </p>
+              ))}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">

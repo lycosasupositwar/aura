@@ -40,9 +40,11 @@ import {
   cleanDisplayName,
   extractRgbTuple,
   formatTemperature,
+  isGarageEntity,
   isNoiseEntity,
 } from '../utils/security';
 import type { LinkedSensorInfo } from '../utils/entityLinks';
+import { GarageDoorIcon } from './GarageDoorIcon';
 
 interface BentoRoomCardProps {
   area: HAArea;
@@ -264,8 +266,10 @@ export function BentoRoomCard({
         <div className="relative mt-4 grid grid-cols-2 gap-2">
           {inlineButtons.map((btn) => {
             const linked = linkedMap.get(btn.entity_id);
+            const customType = preferences[btn.entity_id]?.custom_type ?? '';
             const opening = linked?.openingSensor;
-            const isDoorBtn = Boolean(opening);
+            const isDoorBtn =
+              Boolean(opening) && (customType === '' || customType === 'garage');
             const doorOpen = opening?.state === 'on';
             const powerNum = linked?.powerSensor ? Number(linked.powerSensor.state) : NaN;
             const showPower = Number.isFinite(powerNum) && powerNum > 1;
@@ -273,11 +277,16 @@ export function BentoRoomCard({
             const lowBatt = Number.isFinite(batteryNum) && batteryNum < 20;
 
             const on = isDoorBtn ? doorOpen : btn.state === 'on';
-            const customType = preferences[btn.entity_id]?.custom_type ?? '';
             const btnActsAsLight = isEffectiveLight(btn);
             const btnRgb =
               btn.domain === 'light' && on ? extractRgbTuple(btn.attributes.rgb_color) : null;
             const renderBtnIcon = () => {
+              const isBtnGarage =
+                (isDoorBtn && isGarageEntity(btn, area.name, opening)) ||
+                customType === 'garage';
+              if (isBtnGarage) {
+                return <GarageDoorIcon isOpen={on} size="sm" />;
+              }
               if (isDoorBtn) {
                 return doorOpen ? (
                   <DoorOpen className="h-4 w-4" />
@@ -290,8 +299,6 @@ export function BentoRoomCard({
                   return <Lightbulb className="h-3.5 w-3.5" />;
                 case 'appliance':
                   return <WashingMachine className="h-3.5 w-3.5" />;
-                case 'garage':
-                  return on ? <DoorOpen className="h-3.5 w-3.5" /> : <DoorClosed className="h-3.5 w-3.5" />;
                 case 'climate':
                   return <Flame className="h-3.5 w-3.5" />;
                 case 'fan':

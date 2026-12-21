@@ -93,13 +93,56 @@ export function isServicePerson(entity: { entity_id: string; friendly_name: stri
 /**
  * Formats messy Home Assistant friendly names (e.g. "Prise_porte_") into clean labels.
  */
+const NOISE_SUFFIX_RE =
+  /\b(trigger|contact\s+sec|impulsion|relais|relay|binary\s+sensor|switch|button|opening|capteur|detecteur)\b/gi;
+
+/**
+ * Formats and intelligently beautifies Home Assistant friendly names
+ * (e.g. "Porte_garage_Trigger" -> "Porte de garage", "Prise_porte_" -> "Prise porte").
+ */
 export function cleanDisplayName(raw: string): string {
-  const cleaned = raw
+  const base = raw
     .replace(/_/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[\s\-–—]+|[\s\-–—]+$/g, '')
     .trim();
-  return cleaned || raw;
+  if (!base) return raw;
+
+  // Strip technical suffixes only if a meaningful label remains.
+  const stripped = base
+    .replace(NOISE_SUFFIX_RE, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-–—]+|[\s\-–—]+$/g, '')
+    .trim();
+  let label = stripped.length >= 2 ? stripped : base;
+
+  // Deduplicate consecutive identical words (e.g. "Salon Salon" -> "Salon").
+  label = label.replace(/\b(\p{L}+)\s+\1\b/giu, '$1');
+
+  // Polish common French smart-home phrasing.
+  if (/^porte\s+garage$/i.test(label)) label = 'Porte de garage';
+  else if (/^capteur\s+porte\s+garage$/i.test(label)) label = 'Porte de garage';
+  else if (/^porte\s+entree$/i.test(label)) label = 'Porte d’entrée';
+  else if (/^lumiere\s+salon$/i.test(label)) label = 'Lumière salon';
+
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+const GARAGE_ENTITY_RE = /(garage|portail|gate|barri[eè]re)/i;
+
+/**
+ * Distinguishes a sectional garage door / gate from a classic hinged door.
+ */
+export function isGarageEntity(
+  entity: { entity_id: string; friendly_name: string },
+  areaName?: string,
+  openingSensor?: { entity_id: string; friendly_name: string; device_class?: string },
+): boolean {
+  if ((openingSensor?.device_class ?? '').toLowerCase() === 'garage_door') {
+    return true;
+  }
+  const hay = `${entity.entity_id} ${entity.friendly_name} ${openingSensor?.entity_id ?? ''} ${openingSensor?.friendly_name ?? ''} ${areaName ?? ''}`;
+  return GARAGE_ENTITY_RE.test(hay);
 }
 
 export type ConsolePlatform = 'xbox' | 'playstation' | 'nintendo' | 'steam';

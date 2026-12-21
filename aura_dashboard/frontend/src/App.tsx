@@ -15,7 +15,7 @@ import { LightControlModal } from './components/LightControlModal';
 import { AlarmControlModal } from './components/AlarmControlModal';
 import { EntityTypeModal } from './components/EntityTypeModal';
 import { InboxDrawer } from './components/InboxDrawer';
-import { RocketLaunchIntro } from './components/RocketLaunchIntro';
+import { AuroraIntro } from './components/AuroraIntro';
 import type { HAArea, HAEntity } from './schemas/ha';
 import { isNoiseEntity, detectConsolePlatform } from './utils/security';
 import { buildEntitySensorLinks } from './utils/entityLinks';
@@ -94,8 +94,8 @@ export default function App() {
   // Universal auto-linking engine: pairs actuators with their related sensors
   // (dry-contact door triggers <-> door sensors, plugs <-> power, TRVs <-> temp, etc.)
   const linkedMap = useMemo(
-    () => buildEntitySensorLinks(visibleEntities, ha.areas),
-    [visibleEntities, ha.areas],
+    () => buildEntitySensorLinks(visibleEntities, ha.areas, ha.preferences),
+    [visibleEntities, ha.areas, ha.preferences],
   );
 
   const weatherEntity = useMemo(
@@ -624,6 +624,9 @@ export default function App() {
             ? ha.preferences[typePickerEntity.entity_id]?.custom_type ?? ''
             : ''
         }
+        linked={
+          typePickerEntity ? linkedMap.get(typePickerEntity.entity_id) : undefined
+        }
         onSelect={ha.setCustomType}
         onClose={() => setTypePickerEntityId(null)}
       />
@@ -647,7 +650,7 @@ export default function App() {
       />
 
       {(!ha.introSeen || replayIntro) && (
-        <RocketLaunchIntro
+        <AuroraIntro
           onComplete={() => {
             setReplayIntro(false);
             void ha.markIntroSeen();
