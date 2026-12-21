@@ -43,6 +43,7 @@ type Client struct {
 	entDevice map[string]string // entity_id -> device_id
 	entCat    map[string]string // entity_id -> entity_category
 	devArea   map[string]string // device_id -> area_id
+	lastUsage map[string]time.Time // debounce between Aura calls & HA state_changed echoes
 
 	hubMu   sync.RWMutex
 	clients map[*wsClient]struct{}
@@ -75,6 +76,7 @@ func NewClient(token string, demoMode bool, store *storage.Store, logger *slog.L
 		entDevice: make(map[string]string),
 		entCat:    make(map[string]string),
 		devArea:   make(map[string]string),
+		lastUsage: make(map[string]time.Time),
 		clients:  make(map[*wsClient]struct{}),
 	}
 	if c.demoMode {
@@ -342,20 +344,63 @@ func (c *Client) handleStatesResult(ctx context.Context, raw json.RawMessage, is
 	}
 }
 
+func isLearnableDomain(domain string) bool {
+	switch domain {
+	case "light", "switch", "input_boolean", "climate", "cover",
+		"media_player", "fan", "lock", "vacuum", "lawn_mower", "remote":
+		return true
+	default:
+		return false
+	}
+}
+
+func isTransientState(s string) bool {
+	return s == "" || s == "unknown" || s == "unavailable"
+}
+
 func (c *Client) handleStateChangedEvent(ctx context.Context, raw json.RawMessage) {
 	var ev struct {
 		EntityID string    `json:"entity_id"`
+		OldState *rawState `json:"old_state"`
 		NewState *rawState `json:"new_state"`
 	}
 	if err := json.Unmarshal(raw, &ev); err != nil || ev.NewState == nil {
 		return
 	}
 	ent, ok := c.ingestState(ctx, *ev.NewState, true)
-	if ok {
-		c.Broadcast(WSOutMessage{
-			Type:    "state_changed",
-			Payload: ent,
-		})
+	if !ok {
+		return
+	}
+	c.Broadcast(WSOutMessage{
+		Type:    "state_changed",
+		Payload: ent,
+	})
+
+	// Passive habit learning: capture real physical wall-switch / voice / external changes
+	// (e.g. NSPanel switches) into SQLite with a 5s debounce to avoid double-counting Aura clicks.
+	if ev.OldState == nil || ev.OldState.State == ev.NewState.State {
+		return
+	}
+	if isTransientState(ev.OldState.State) || isTransientState(ev.NewState.State) {
+		return
+	}
+	if !isLearnableDomain(ent.Domain) || security.IsDiagnosticEntity(ent.EntityID, ent.DeviceClass, ent.EntityCategory) {
+		return
+	}
+
+	now := time.Now()
+	shouldRecord := false
+	c.mu.Lock()
+	if prev, exists := c.lastUsage[ent.EntityID]; !exists || now.Sub(prev) > 5*time.Second {
+		c.lastUsage[ent.EntityID] = now
+		shouldRecord = true
+	}
+	c.mu.Unlock()
+
+	if shouldRecord {
+		if err := c.store.RecordUsage(ctx, ent.EntityID, "external.state_changed", now); err != nil {
+			c.logger.Debug("failed to record passive usage", "entity_id", ent.EntityID, "err", err)
+		}
 	}
 }
 
@@ -546,6 +591,11 @@ func (c *Client) CallService(ctx context.Context, domain, service, entityID stri
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("home assistant returned HTTP %d", resp.StatusCode)
 	}
+
+	// Mark timestamp so the immediate HA state_changed echo is not double-counted.
+	c.mu.Lock()
+	c.lastUsage[entityID] = time.Now()
+	c.mu.Unlock()
 	return nil
 }
 

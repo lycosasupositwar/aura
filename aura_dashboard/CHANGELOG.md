@@ -1,5 +1,8 @@
 # Changelog — Aura Dashboard
 
+## 1.10.1
+- **Apprentissage passif depuis les interrupteurs physiques :** `handleStateChangedEvent` enregistre désormais automatiquement dans SQLite les vrais changements d’état déclenchés hors Aura (NSPanel, interrupteurs muraux, assistants vocaux, automatisations) sur les domaines contrôlables (hors entités techniques/`unknown`/`unavailable`), avec anti-doublon de 5 secondes.
+
 ## 1.10.0
 - **Porte de garage sectionnelle animée (`GarageDoorIcon.tsx`) :**
   - Visuel SVG dédié totalement distinct d’une porte classique : toit architectural, rails, **4 lames sectionnelles animées** qui coulissent verticalement à ressort, **silhouette de voiture avec phares** révélée à l’ouverture et **LED de statut** (émeraude fermée / ambre ouverte / cyan clignotant en mouvement).
