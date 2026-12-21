@@ -1,4 +1,5 @@
-import { motion } from 'framer-motion';
+import { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Grid2x2,
   Home,
@@ -43,11 +44,15 @@ export function NavigationBar({
   onSelectTab,
   onSearchChange,
 }: NavigationBarProps) {
+  const [searchOpen, setSearchOpen] = useState(false);
+  const showSearchInput = searchOpen || searchQuery.length > 0;
+
   return (
-    <div className="sticky top-3 z-30 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+    <div className="sticky top-2.5 z-30 flex items-center gap-2">
+      {/* Compact scrollable pill nav with scrollbar completely hidden */}
       <nav
         aria-label="Navigation par catégorie"
-        className="glass-pill flex items-center gap-1 overflow-x-auto p-1.5"
+        className="glass-pill no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1.5"
       >
         {tabs.map((tab) => {
           const Icon = TAB_ICONS[tab.id];
@@ -59,8 +64,9 @@ export function NavigationBar({
               onClick={() => {
                 onSelectTab(tab.id);
                 if (searchQuery) onSearchChange('');
+                setSearchOpen(false);
               }}
-              className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+              className={`relative flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition active:scale-95 ${
                 isActive
                   ? 'text-white dark:text-slate-950'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
@@ -91,28 +97,54 @@ export function NavigationBar({
         })}
       </nav>
 
-      {/* Instant live search & direct control */}
-      <div className="glass-pill flex items-center gap-2 px-3.5 py-2 lg:w-72">
-        <Search className="h-4 w-4 shrink-0 text-slate-400" />
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Rechercher un appareil…"
-          className="w-full bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
-          aria-label="Rechercher un appareil"
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => onSearchChange('')}
-            className="rounded-full p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800"
-            aria-label="Effacer la recherche"
+      {/* Expandable search toggle so mobile stays a single sleek sticky bar */}
+      <AnimatePresence mode="wait" initial={false}>
+        {showSearchInput ? (
+          <motion.div
+            key="search-open"
+            initial={{ opacity: 0, scale: 0.94, width: 48 }}
+            animate={{ opacity: 1, scale: 1, width: 220 }}
+            exit={{ opacity: 0, scale: 0.94, width: 48 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+            className="glass-pill flex h-11 shrink-0 items-center gap-2 px-3.5"
           >
-            <X className="h-3.5 w-3.5" />
-          </button>
+            <Search className="h-4 w-4 shrink-0 text-slate-400" />
+            <input
+              type="text"
+              autoFocus
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Rechercher…"
+              className="w-full min-w-0 bg-transparent text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none dark:text-white"
+              aria-label="Rechercher un appareil"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                onSearchChange('');
+                setSearchOpen(false);
+              }}
+              className="rounded-full p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:bg-slate-800"
+              aria-label="Fermer la recherche"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
+        ) : (
+          <motion.button
+            key="search-closed"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="glass-pill flex h-11 w-11 shrink-0 items-center justify-center text-slate-700 transition hover:bg-white/90 active:scale-95 dark:text-slate-200 dark:hover:bg-slate-800/80"
+            aria-label="Rechercher un appareil"
+          >
+            <Search className="h-4 w-4" />
+          </motion.button>
         )}
-      </div>
+      </AnimatePresence>
     </div>
   );
 }

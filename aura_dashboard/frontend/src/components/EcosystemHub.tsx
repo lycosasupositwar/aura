@@ -110,16 +110,16 @@ export function EcosystemHub({
       </div>
 
       {hasCards && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {/* Alarmo / Alarm Control Panel */}
           {capabilities.has_alarm && alarmEntity && (
             <motion.button
               type="button"
               layout
               whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.985 }}
+              whileTap={{ scale: 0.97 }}
               onClick={() => onOpenAlarm(alarmEntity)}
-              className={`glass-card flex min-h-[156px] flex-col justify-between p-5 text-left transition ${
+              className={`glass-card flex min-h-[126px] flex-col justify-between p-4 text-left transition ${
                 alarmTriggered
                   ? 'border-rose-400/70 aura-cycle-pulse'
                   : alarmArmed
@@ -175,7 +175,7 @@ export function EcosystemHub({
             <motion.article
               layout
               whileHover={{ y: -2 }}
-              className="glass-card flex min-h-[156px] flex-col justify-between p-5"
+              className="glass-card flex min-h-[126px] flex-col justify-between p-4"
             >
               <div
                 aria-hidden="true"
@@ -234,9 +234,9 @@ export function EcosystemHub({
               type="button"
               layout
               whileHover={{ y: -2 }}
-              whileTap={{ scale: 0.985 }}
+              whileTap={{ scale: 0.97 }}
               onClick={() => void onCallService('switch', 'toggle', netSwitch.entity_id)}
-              className="glass-card flex min-h-[156px] flex-col justify-between p-5 text-left"
+              className="glass-card flex min-h-[126px] flex-col justify-between p-4 text-left"
             >
               <div
                 aria-hidden="true"
@@ -325,7 +325,7 @@ export function EcosystemHub({
 
       {/* Detected community add-ons & integrations strip */}
       {detected_modules.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap">
           {detected_modules.map((mod) => {
             const safePath = sanitizeSafeUrl(mod.ingress_path);
             const isRunning = mod.status === 'started' || mod.status === 'active';

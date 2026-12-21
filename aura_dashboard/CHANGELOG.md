@@ -1,5 +1,11 @@
 # Changelog — Aura Dashboard
 
+## 1.2.0
+- **Barres sans débordement & mobile fluide :** ajout de `.no-scrollbar` sur la navigation, la barre d’actions/scènes, la météo/présence et les modules ; la recherche se replie en icône dans une barre unique compacte.
+- **Filtrage intelligent des entités techniques :** quarantaine automatique côté Go et masquage côté UI des entités de configuration/diagnostic (`Child Lock`, `Frost Protection`, `Scale Protection`, `Bridge Restart`, `Identify`, `Loudness`, etc.) et des comptes techniques (`person.mqtt`).
+- **Boutons plus gros & plus ergonomiques :** grille tactile **2 colonnes** (`min-h-[46px]`) directement sur les cartes de pièces, nettoyage des noms (`_`), nouvelles **Commandes rapides** auto-remplies dès le premier lancement sur l’écran d’accueil et cartes **Écosystème** compactes 2×2 sur mobile.
+- **Icônes de pièces intelligentes :** détection automatique selon le nom (Garage, Buanderie, Salle à manger, Cuisine, Chambre, Salle de bain, Bureau, Jardin, Entrée).
+
 ## 1.1.2
 - **Lien direct & bouton Copier dans Paramètres :** détection automatique du chemin exact du panneau Ingress (`GET http://supervisor/addons/self/info`) avec boutons **Copier** pour le chemin **HA Companion** et l’**URL complète** (tablette / Kiosk / favori).
 - **Documentation démarrage :** ajout de la procédure complète pour ouvrir Aura Dashboard directement sur HA Companion et navigateur classique dans `README.md` et `DOCS.md`.

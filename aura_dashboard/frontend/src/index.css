@@ -121,6 +121,15 @@ input[type='range'].aura-slider::-webkit-slider-thumb {
   cursor: pointer;
 }
 
+/* Hide horizontal scrollbars inside pill bars and tactile carousels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Thin scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

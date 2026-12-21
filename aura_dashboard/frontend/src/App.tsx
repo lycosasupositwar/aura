@@ -7,7 +7,6 @@ import { NavigationBar, type NavTab, type NavTabOption } from './components/Navi
 import { DynamicCapsules, type CapsuleType } from './components/DynamicCapsules';
 import { ScenesBar } from './components/ScenesBar';
 import { CapsuleActionDrawer } from './components/CapsuleActionDrawer';
-import { QuickAccessSection, type QuickAccessItem } from './components/QuickAccessSection';
 import { EcosystemHub } from './components/EcosystemHub';
 import { BentoRoomCard } from './components/BentoRoomCard';
 import { EntityControlCard } from './components/EntityControlCard';
@@ -16,6 +15,7 @@ import { LightControlModal } from './components/LightControlModal';
 import { AlarmControlModal } from './components/AlarmControlModal';
 import { InboxDrawer } from './components/InboxDrawer';
 import type { HAArea, HAEntity } from './schemas/ha';
+import { isNoiseEntity } from './utils/security';
 
 const CONTROLLABLE_DOMAINS = new Set([
   'light',
@@ -67,7 +67,10 @@ export default function App() {
   }, [ha.theme, hour]);
 
   const visibleEntities = useMemo(
-    () => ha.entities.filter((e) => !ha.preferences[e.entity_id]?.hidden),
+    () =>
+      ha.entities.filter(
+        (e) => !ha.preferences[e.entity_id]?.hidden && !isNoiseEntity(e),
+      ),
     [ha.entities, ha.preferences],
   );
 
@@ -224,47 +227,47 @@ export default function App() {
     });
   }, [searchQuery, controllableEntities, areaNameById]);
 
-  // Quick Access: pinned favorites first (stable muscle memory), then contextual SQLite scores.
-  const quickAccessItems = useMemo<QuickAccessItem[]>(() => {
-    const quickDomains = new Set([
-      'light',
-      'switch',
-      'input_boolean',
-      'climate',
-      'lock',
-      'media_player',
-      'fan',
-      'scene',
-      'script',
-      'button',
-    ]);
+  // Smart Home Quick Controls: pinned favorites -> learned habits -> auto-selected primary devices
+  // so the Home screen is immediately actionable even before habits are learned.
+  const homeCommandEntities = useMemo<HAEntity[]>(() => {
     const byId = new Map(visibleEntities.map((e) => [e.entity_id, e]));
     const picked = new Set<string>();
-    const list: QuickAccessItem[] = [];
+    const list: HAEntity[] = [];
+
+    const push = (ent: HAEntity | undefined) => {
+      if (!ent || picked.has(ent.entity_id) || list.length >= 6) return;
+      if (ent.domain === 'alarm_control_panel') return;
+      picked.add(ent.entity_id);
+      list.push(ent);
+    };
 
     const pinnedPrefs = Object.values(ha.preferences)
       .filter((p) => p.pinned && !p.hidden)
       .sort((a, b) => a.sort_order - b.sort_order);
+    for (const p of pinnedPrefs) push(byId.get(p.entity_id));
 
-    for (const p of pinnedPrefs) {
-      const ent = byId.get(p.entity_id);
-      if (ent && quickDomains.has(ent.domain) && !picked.has(ent.entity_id)) {
-        picked.add(ent.entity_id);
-        list.push({ entity: ent, pinned: true, reason: 'pinned' });
-      }
-    }
+    for (const sc of ha.scores) push(byId.get(sc.entity_id));
 
-    for (const sc of ha.scores) {
+    // Auto-fill with the most useful daily controls (active lights first, then climates, covers, media, locks, switches).
+    const priorities = [
+      (e: HAEntity) => e.domain === 'light' && e.state === 'on',
+      (e: HAEntity) => e.domain === 'climate',
+      (e: HAEntity) => e.domain === 'cover',
+      (e: HAEntity) => e.domain === 'media_player' && e.state === 'playing',
+      (e: HAEntity) => e.domain === 'lock',
+      (e: HAEntity) => e.domain === 'light',
+      (e: HAEntity) => e.domain === 'switch' || e.domain === 'input_boolean',
+    ];
+    for (const match of priorities) {
       if (list.length >= 6) break;
-      const ent = byId.get(sc.entity_id);
-      if (ent && quickDomains.has(ent.domain) && !picked.has(ent.entity_id)) {
-        picked.add(ent.entity_id);
-        list.push({ entity: ent, pinned: false, reason: 'habit' });
+      for (const e of controllableEntities) {
+        if (match(e)) push(e);
+        if (list.length >= 6) break;
       }
     }
 
     return list;
-  }, [visibleEntities, ha.preferences, ha.scores]);
+  }, [visibleEntities, controllableEntities, ha.preferences, ha.scores]);
 
   // Adaptive Bento Grid spans (stable order preserving muscle memory).
   const bentoRooms = useMemo(() => {
@@ -412,16 +415,6 @@ export default function App() {
 
             <ScenesBar entities={scenesAndButtons} onCallService={ha.callService} />
 
-            <QuickAccessSection
-              items={quickAccessItems}
-              preferences={ha.preferences}
-              editMode={editMode}
-              onCallService={ha.callService}
-              onOpenLight={(entity) => setSelectedLightId(entity.entity_id)}
-              onTogglePin={ha.togglePin}
-              onToggleHide={ha.toggleHide}
-            />
-
             <EcosystemHub
               ecosystem={ha.ecosystem}
               entities={visibleEntities}
@@ -429,6 +422,24 @@ export default function App() {
               onOpenAlarm={(entity) => setSelectedAlarmId(entity.entity_id)}
               onCallService={ha.callService}
             />
+
+            {homeCommandEntities.length > 0 && (
+              <section className="space-y-3" aria-label="Commandes rapides">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Commandes rapides
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('all')}
+                    className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
+                  >
+                    Tout voir →
+                  </button>
+                </div>
+                {renderControlGrid(homeCommandEntities, '')}
+              </section>
+            )}
 
             <section className="space-y-3" aria-label="Pièces de la maison">
               <div className="flex items-center justify-between">

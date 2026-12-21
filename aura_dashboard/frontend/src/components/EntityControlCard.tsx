@@ -27,7 +27,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import type { EntityPreference, HAEntity } from '../schemas/ha';
-import { clampNumber, extractRgbTuple, formatTemperature } from '../utils/security';
+import {
+  clampNumber,
+  cleanDisplayName,
+  extractRgbTuple,
+  formatTemperature,
+} from '../utils/security';
 
 interface EntityControlCardProps {
   entity: HAEntity;
@@ -255,7 +260,7 @@ export function EntityControlCard({
           className="flex min-w-0 flex-1 items-center gap-3 text-left"
         >
           <span
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl transition active:scale-90 ${
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition active:scale-90 ${
               justTriggered
                 ? 'bg-emerald-500 text-white'
                 : isActive
@@ -275,10 +280,10 @@ export function EntityControlCard({
           </span>
 
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-              {entity.friendly_name}
+            <p className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 dark:text-white">
+              {cleanDisplayName(entity.friendly_name)}
             </p>
-            <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
               {areaName ? `${areaName} · ` : ''}
               {getStatusLabel()}
             </p>
