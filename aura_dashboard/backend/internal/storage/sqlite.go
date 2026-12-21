@@ -622,6 +622,32 @@ func (s *Store) GetAutomationSuggestions(ctx context.Context, now time.Time, lim
 		limit = 6
 	}
 
+	// IMPORTANT: db.SetMaxOpenConns(1) is used for SQLite — all auxiliary queries
+	// MUST run and close completely before opening the main rows cursor to avoid deadlocks.
+	dismissed := make(map[string]struct{})
+	dRows, err := s.db.QueryContext(ctx, `SELECT suggestion_key FROM dismissed_suggestions`)
+	if err == nil {
+		for dRows.Next() {
+			var k string
+			if scanErr := dRows.Scan(&k); scanErr == nil {
+				dismissed[k] = struct{}{}
+			}
+		}
+		_ = dRows.Close()
+	}
+
+	existingSources := make(map[string]struct{})
+	aRows, err := s.db.QueryContext(ctx, `SELECT source_key FROM aura_automations WHERE source_key != ''`)
+	if err == nil {
+		for aRows.Next() {
+			var k string
+			if scanErr := aRows.Scan(&k); scanErr == nil {
+				existingSources[k] = struct{}{}
+			}
+		}
+		_ = aRows.Close()
+	}
+
 	cutoff := now.AddDate(0, 0, -45).UTC().Format(time.RFC3339)
 
 	rows, err := s.db.QueryContext(ctx,
@@ -633,8 +659,8 @@ func (s *Store) GetAutomationSuggestions(ctx context.Context, now time.Time, lim
 			END AS norm_action,
 			u.hour_of_day,
 			COUNT(*) AS occ,
-			AVG(CAST(strftime('%M', u.created_at) AS INTEGER)) AS avg_min,
-			GROUP_CONCAT(DISTINCT u.day_of_week) AS dows
+			COALESCE(AVG(CAST(strftime('%M', u.created_at) AS INTEGER)), 0) AS avg_min,
+			COALESCE(GROUP_CONCAT(DISTINCT u.day_of_week), '') AS dows
 		 FROM usage_events u
 		 LEFT JOIN entity_preferences p ON p.entity_id = u.entity_id
 		 WHERE u.created_at >= ?
@@ -660,30 +686,6 @@ func (s *Store) GetAutomationSuggestions(ctx context.Context, now time.Time, lim
 		return nil, err
 	}
 	defer rows.Close()
-
-	dismissed := make(map[string]struct{})
-	dRows, err := s.db.QueryContext(ctx, `SELECT suggestion_key FROM dismissed_suggestions`)
-	if err == nil {
-		for dRows.Next() {
-			var k string
-			if scanErr := dRows.Scan(&k); scanErr == nil {
-				dismissed[k] = struct{}{}
-			}
-		}
-		_ = dRows.Close()
-	}
-
-	existingSources := make(map[string]struct{})
-	aRows, err := s.db.QueryContext(ctx, `SELECT source_key FROM aura_automations WHERE source_key != ''`)
-	if err == nil {
-		for aRows.Next() {
-			var k string
-			if scanErr := aRows.Scan(&k); scanErr == nil {
-				existingSources[k] = struct{}{}
-			}
-		}
-		_ = aRows.Close()
-	}
 
 	suggestions := make([]AutomationSuggestion, 0)
 	for rows.Next() {

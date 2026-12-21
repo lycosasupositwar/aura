@@ -1,5 +1,8 @@
 # Changelog — Aura Dashboard
 
+## 1.15.1
+- **Correctif critique blocage de chargement (`sqlite.go`) :** résolution d’un deadlock SQLite (`SetMaxOpenConns(1)`) dans `GetAutomationSuggestions` qui bloquait indéfiniment `/api/bootstrap` et `/api/automations`. Les requêtes auxiliaires (`dismissed_suggestions` et `aura_automations`) sont désormais exécutées et fermées **avant** l’ouverture du curseur principal sur `usage_events`, avec `COALESCE` sur `AVG` et `GROUP_CONCAT`.
+
 ## 1.15.0
 - **Modes de la maison en 1 tap (`HouseModesBar.tsx`) :** bascule rapide **Maison / Absent / Nuit / Vacances** avec orchestration multi-appareils (extinction des lumières, baisse de chauffage éco `17.0°` / `15.0°`, proposition d’armement Alarmo) et persistance dans SQLite.
 - **Alertes proactives & détection d’anomalies (`anomalies.ts`, `AnomalyBanner.tsx`) :**
